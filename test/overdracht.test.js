@@ -541,39 +541,34 @@ test("en de keuze schatting-of-eigen, die geen getal is", async (t) => {
   assert.equal(cd.eigen_gas_m3, 1234);
 });
 
-// EP2 UIT VABI (16 november 2026). Waar de report-api het label niet kan
-// afleiden, krijgt de partner de reden en het veld terug, en kan hij de
-// aanvraag met het EP2 herhalen.
-test("een bestand dat wij niet kunnen afleiden geeft ep2_invullen terug aan de partner", async (t) => {
-  const invullen = { veld: "official.beng2_primary_fossil_kwh_m2", min: 0, max: 1200, eenheid: "kWh/m² per jaar", toelichting: "Vul het EP2 in." };
+// EP2 UIT VABI VERVALLEN (25 november 2026, report-api c29478e). Het EP2 komt
+// uit het bestand, de registratie of de normkern. Een partner die
+// `ep2_kwh_m2` nog stuurt, krijgt geen fout, maar het gaat niet meer door.
+test("een bestand dat de normkern niet rekent geeft de reden terug, zonder ep2_invullen", async (t) => {
   const { maak } = await opzet(t, {
-    ingest: { status: 422, body: { error: "Niet geregistreerd", code: "epa_not_registered", reden: "niet_gasverwarmd", ep2_invullen: invullen } },
+    ingest: { status: 422, body: { ok: false, error: "Niet doorgerekend", code: "epa_not_registered", reden: "kern_rekent_niet" } },
   });
   const r = await maak(GELDIG);
   assert.equal(r.status, 422);
   const j = await r.json();
   assert.equal(j.code, "epa_not_registered");
-  assert.equal(j.ep2_invullen.stuur_mee_als, "ep2_kwh_m2");
-  assert.equal(j.ep2_invullen.max, 1200);
+  assert.equal(j.reden, "kern_rekent_niet");
+  assert.equal(j.error, "Niet doorgerekend");
+  assert.equal(j.ep2_invullen, undefined);
 });
 
-test("ep2_kwh_m2 gaat als correctie naar de report-api en komt terug in de samenvatting", async (t) => {
+test("ep2_kwh_m2 wordt aangenomen maar niet meer naar de report-api gestuurd", async (t) => {
   let ontvangen = null;
   const reportApi = await server(t, async (req, res) => {
     const body = await leesBody(req);
-    // Alleen het uitlezen telt. Een bestelling uit een eerdere test rendert op de achtergrond na en leest de render-url pas
-    // op dat moment uit de omgeving; kwam die laat, dan landde hij hier en overschreef hij `ontvangen` met een verzoek
-    // zonder opname_correcties (af en toe rood in de volle suite, nooit los).
+    // Alleen het uitlezen telt: een bestelling uit een eerdere test kan hier laat binnenkomen (zie de geschiedenis van deze test).
     if (req.url !== "/api/epa/ingest") {
       res.writeHead(500, { "content-type": "application/json" });
       return res.end(JSON.stringify({ error: "nep-render faalt" }));
     }
     ontvangen = JSON.parse(body);
     res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({
-      model: { ...MODEL, official: { label: "A++", ep2_door_adviseur: true } },
-      preview: { address: PREVIEW.address, official: { label: "A++", ep2_door_adviseur: true }, is_registered: false, registratienummer: null },
-    }));
+    res.end(JSON.stringify({ model: MODEL, preview: PREVIEW }));
   });
   process.env.FULL_APP_RENDER_URL = `${reportApi}/api/full/render`;
   process.env.OVERDRACHT_API_KEY = SLEUTEL;
@@ -586,18 +581,18 @@ test("ep2_kwh_m2 gaat als correctie naar de report-api en komt terug in de samen
     body: JSON.stringify({ ...GELDIG, ep2_kwh_m2: "63,5" }),
   });
   assert.equal(r.status, 201);
-  assert.deepEqual(ontvangen.opname_correcties, { "official.beng2_primary_fossil_kwh_m2": 63.5 });
+  assert.ok(ontvangen, "de report-api kreeg het bestand");
+  assert.equal(ontvangen.opname_correcties, undefined);
   const od = await r.json();
-  assert.equal(od.samenvatting.ep2_door_adviseur, true);
-  assert.equal(od.samenvatting.geregistreerd, false);
+  assert.equal(od.samenvatting.ep2_door_adviseur, undefined);
 });
 
-test("ep2_kwh_m2 buiten de grenzen of geen getal wordt gemeld, en ontbreken is geen fout", () => {
+test("ep2_kwh_m2 geeft nooit een veldfout, ook niet buiten de oude grenzen", () => {
   const met = (extra) => valideerOverdracht({ ...GELDIG, ...extra }, { hosts: ["softbee.nl"] });
-  assert.equal(met({}).velden.ep2_kwh_m2, null);
-  assert.equal(met({ ep2_kwh_m2: 96.4 }).velden.ep2_kwh_m2, 96.4);
-  assert.equal(met({ ep2_kwh_m2: "96,4" }).velden.ep2_kwh_m2, 96.4);
-  assert.ok(met({ ep2_kwh_m2: 5000 }).fouten.ep2_kwh_m2);
-  assert.ok(met({ ep2_kwh_m2: -3 }).fouten.ep2_kwh_m2);
-  assert.ok(met({ ep2_kwh_m2: "veel" }).fouten.ep2_kwh_m2);
+  for (const waarde of [96.4, "96,4", 5000, -3, "veel", null, ""]) {
+    const { velden, fouten } = met({ ep2_kwh_m2: waarde });
+    assert.equal(fouten.ep2_kwh_m2, undefined, `geen fout voor ${JSON.stringify(waarde)}`);
+    assert.equal(Object.keys(fouten).length, 0);
+    assert.equal(velden.ep2_kwh_m2, undefined);
+  }
 });
