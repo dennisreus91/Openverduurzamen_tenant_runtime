@@ -552,18 +552,41 @@ export function createTenantApp(config) {
     return s || crypto.randomBytes(48).toString("hex");
   }
 
-  function signInternalCookie(payload) {
-    const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-    const sig = crypto.createHmac("sha256", getInternalSecret()).update(body).digest("base64url");
-    return `${body}.${sig}`;
+  // WAARVOOR EEN COOKIE IS, 30 november 2026.
+  //
+  // Twee cookies worden met hetzelfde geheim ondertekend: de sessie van een
+  // adviseur (na een wachtwoord) en de poortcookie (na het leadformulier,
+  // voor elk e-mailadres, zonder controle). Tot vandaag waren ze verder gelijk
+  // van vorm -- {email, exp} met een handtekening -- en controleerde het lezen
+  // alleen die handtekening. Wie zijn poortcookie onder de naam `wwwintern`
+  // zette, was dan ingelogd als het account met dat e-mailadres: het
+  // leadformulier met het adres van een adviseur was genoeg. Gevonden in de
+  // beveiligingscheck vóór de livegang, lokaal nagespeeld.
+  //
+  // Het doel zit nu IN de handtekening (domeinscheiding): een poortcookie is
+  // als sessie niet geldig, wat er ook in de inhoud staat. Daarnaast staat het
+  // doel in de inhoud en wordt het bij het lezen vergeleken, zodat het ook bij
+  // het nalezen van een cookie zichtbaar is. Gevolg bij de uitrol: alle
+  // bestaande sessies en poortcookies vervallen eenmalig; een adviseur logt
+  // opnieuw in, een bezoeker vult de poort opnieuw in.
+  const COOKIE_DOELEN = new Set(["sessie", "poort"]);
+
+  function cookieHandtekening(doel, body) {
+    if (!COOKIE_DOELEN.has(doel)) throw new Error(`Onbekend cookiedoel: ${doel}`);
+    return crypto.createHmac("sha256", getInternalSecret()).update(`${doel}.${body}`).digest("base64url");
   }
 
-  function verifyInternalCookie(cookieValue) {
+  function signInternalCookie(payload, doel) {
+    const body = Buffer.from(JSON.stringify({ ...payload, doel })).toString("base64url");
+    return `${body}.${cookieHandtekening(doel, body)}`;
+  }
+
+  function verifyInternalCookie(cookieValue, doel) {
     if (!cookieValue || typeof cookieValue !== "string") return null;
     const parts = cookieValue.split(".");
     if (parts.length !== 2) return null;
     const [body, sig] = parts;
-    const expected = crypto.createHmac("sha256", getInternalSecret()).update(body).digest("base64url");
+    const expected = cookieHandtekening(doel, body);
     // Constant-time compare to avoid leaking bytes via timing.
     const a = Buffer.from(sig);
     const b = Buffer.from(expected);
@@ -572,6 +595,7 @@ export function createTenantApp(config) {
     try { payload = JSON.parse(Buffer.from(body, "base64url").toString("utf-8")); }
     catch { return null; }
     if (!payload || typeof payload !== "object") return null;
+    if (payload.doel !== doel) return null;
     if (!Number.isFinite(payload.exp) || payload.exp < Date.now()) return null;
     return payload;
   }
@@ -610,7 +634,7 @@ export function createTenantApp(config) {
   const POORT_COOKIE_TTL_MS = 1000 * 60 * 60 * 12;
 
   function zetPoortCookie(res, { email, naam }) {
-    const waarde = signInternalCookie({ email, naam: naam || "", exp: Date.now() + POORT_COOKIE_TTL_MS });
+    const waarde = signInternalCookie({ email, naam: naam || "", exp: Date.now() + POORT_COOKIE_TTL_MS }, "poort");
     res.setHeader("Set-Cookie",
       `${POORT_COOKIE}=${encodeURIComponent(waarde)}; ` +
       `Path=/; HttpOnly; Secure; SameSite=None; Max-Age=${Math.floor(POORT_COOKIE_TTL_MS / 1000)}`
@@ -619,13 +643,13 @@ export function createTenantApp(config) {
 
   function leesPoort(req) {
     const cookies = parseCookies(req.headers.cookie || "");
-    const payload = verifyInternalCookie(cookies[POORT_COOKIE]);
+    const payload = verifyInternalCookie(cookies[POORT_COOKIE], "poort");
     return payload && validateEmail(payload.email) ? payload : null;
   }
 
   function readInternalSession(req) {
     const cookies = parseCookies(req.headers.cookie || "");
-    const payload = verifyInternalCookie(cookies[INTERNAL_COOKIE_NAME]);
+    const payload = verifyInternalCookie(cookies[INTERNAL_COOKIE_NAME], "sessie");
     if (!payload) return null;
     // Een geldig ondertekende cookie is niet genoeg: het account moet nog
     // bestaan. Anders zou het intrekken van een gastlogin pas werken als
@@ -2162,7 +2186,7 @@ export function createTenantApp(config) {
     // `soort` staat erbij om het te kunnen lezen zonder de lijst erbij te
     // halen; wat een account MAG wordt bij elk verzoek opnieuw opgezocht
     // (zie readInternalSession), zodat de cookie geen rechten vastlegt.
-    const cookieValue = signInternalCookie({ email: account.email, soort: account.soort, exp });
+    const cookieValue = signInternalCookie({ email: account.email, soort: account.soort, exp }, "sessie");
     // Cookie attributes:
     //   HttpOnly  — JS can't read it, so an XSS hole can't steal the
     //               session even if one exists.
