@@ -65,7 +65,7 @@ browser of in de link.
 | Veld | Verplicht | Betekenis |
 |---|---|---|
 | `epa_base64` | ja | Het .epa-bestand (NTA 8800 0-meting), base64. Maximaal ca. 14 MB. Ook een opname die nog niet is geregistreerd wordt aangenomen; zie `label_afgeleid` hieronder. |
-| `ep2_kwh_m2` | nee | Het EP2 (primair fossiel energiegebruik, kWh/m² per jaar, 0 tot 1200) dat Vabi bij een opname toont die nog niet is geregistreerd. Alleen nodig als wij het label niet zelf kunnen afleiden (warmtepomp, warmtenet, elektrisch verwarmd): dan krijgt u 422 `epa_not_registered` met `ep2_invullen`. Stuur het bestand opnieuw mee met dit veld; het label volgt uit het EP2 en `samenvatting.ep2_door_adviseur` is dan `true`. |
+| `ep2_kwh_m2` | **vervallen** | Werd tot 25 november 2026 gebruikt om het EP2 uit Vabi mee te sturen bij een opname zonder registratie. Wij berekenen dat EP2 nu zelf uit de opname (zie hieronder) en gebruiken dit veld niet meer. Stuurt u het nog mee, dan wordt het aangenomen en genegeerd: geen fout, ook niet bij een waarde buiten de oude grenzen. U kunt het uit uw koppeling halen. |
 | `adviseur_id` | ja | Uw kenmerk van de adviseur, waarop u factureert. Max. 100 tekens: letters, cijfers, `. _ : -`. Geen naam. |
 | `adviseur_email` | ja | Waar het rapport heen gaat. |
 | `dossier_id` | nee | Uw kenmerk van het dossier of de opname, voor support. Zelfde tekens als `adviseur_id`. |
@@ -107,20 +107,23 @@ merkt.
 ```
 
 **Een opname zonder geregistreerd label.** Het bestand heeft dan geen EP2 en geen
-label; wij leiden het label af uit de berekende warmtebehoefte van de opname.
+label. Is het label van deze opname intussen wel geregistreerd (op of na de
+opnamedatum, hooguit drie maanden later), dan is die registratie het
+vertrekpunt. Anders rekenen wij het EP2 zelf uit de opname door volgens NTA 8800
+(op 22 opnames gemiddeld ca. 1 kWh/m² naast Vabi, steeds hetzelfde label).
 `geregistreerd` is dan `false`, `registratienummer` is `null` en er staat een
-extra veld `"label_afgeleid": true` bij. Dat `label` is een indicatie (gemiddeld
-19 kWh/m² ernaast; bij ongeveer twee van de drie woningen hetzelfde label als de
-registratie) en kan na de registratie een label afwijken: toon het niet als
-geregistreerd label. Het veld ontbreekt bij een geregistreerd bestand, dus uw
-bestaande koppeling blijft werken.
+extra veld `"label_afgeleid": true` bij. Dat `label` is berekend, niet
+geregistreerd: toon het niet als geregistreerd label. Het veld ontbreekt bij een
+geregistreerd bestand, dus uw bestaande koppeling blijft werken.
 
-**Een opname die wij niet kunnen afleiden** (warmtepomp, warmtenet of elektrisch
-verwarmd, zonder geregistreerd EP2) geeft `422` met `code: "epa_not_registered"` en
-een blok `ep2_invullen` (`veld`, `min`, `max`, `eenheid`, `toelichting`,
-`stuur_mee_als: "ep2_kwh_m2"`). Vraag de adviseur het EP2 uit Vabi en stuur
-dezelfde aanvraag opnieuw met `ep2_kwh_m2`. Het label is dan niet geregistreerd
-(`geregistreerd: false`) maar wel exact zoals het EP2 het geeft; wij tonen het zo.
+**Een opname die wij niet kunnen doorrekenen** (zonder registratie, en onze
+berekening kan de opname niet volledig doorrekenen, of het bestand bevat geen
+bouwdelen) geeft `422` met `code: "epa_not_registered"`, een veld `reden` en een
+`error`-tekst voor de adviseur. Wij geven dan liever geen vertrekpunt dan een
+benadering die niet klopt. Stuur het bestand opnieuw zodra het label is
+geregistreerd. Een EP2 meesturen helpt niet meer: `ep2_kwh_m2` is vervallen, en
+het blok `ep2_invullen` dat dit antwoord tot 25 november 2026 bevatte, komt niet
+meer terug.
 
 Stuur de adviseur naar `url` (nieuw tabblad of doorverwijzing). Bewaar
 `overdracht_id`: daarmee vraagt u de stand op en die staat in elke melding.
@@ -258,7 +261,7 @@ Foutantwoorden zien er zo uit: `{ "error": "<tekst>", "code": "<code>", "field_e
 | 400 | `ongeldige_invoer` | Een veld ontbreekt of klopt niet; zie `field_errors`. |
 | 401 | `sleutel_ongeldig` | Sleutel ontbreekt of klopt niet. |
 | 404 | `overdracht_onbekend` | Onbekende of verlopen overdracht. |
-| 422 | `epa_not_registered` | Het bestand heeft geen geregistreerd label én het label is er niet uit af te leiden: de woning wordt niet op gas verwarmd, er staan zonnepanelen zonder vermogen in, of de opname is nog niet doorgerekend. `error` noemt de reden. Stuur het geregistreerde bestand. |
+| 422 | `epa_not_registered` | Het bestand heeft geen geregistreerd label en wij kunnen de opname niet volledig doorrekenen. `reden` is een vaste code (`kern_rekent_niet`, `onbevestigde_code`, `geen_opname`, …), `error` legt het uit. Stuur het bestand opnieuw zodra het label is geregistreerd. |
 | 422 | `zip_encrypted` | Het bestand is met een wachtwoord beveiligd. Opslaan zonder beveiliging. |
 | 422 | `epa_legacy_format` | Oud bestand van vóór NTA 8800. |
 | 422 | `not_zip_or_xml`, `no_xml_entry`, `xml_parse_error`, `xml_unrecognized_schema`, `unknown_zip_method`, `invalid_base64` | Geen bruikbaar .epa-bestand. |
