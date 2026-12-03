@@ -23,7 +23,8 @@ import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { leesGastlogins } from "../lib/gastlogins.js";
+import { leesGastlogins, leesLimiet, tegoedStand } from "../lib/gastlogins.js";
+import { getMaandGebruikVoorAccount } from "../lib/internal_quota.js";
 
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tenant-gast-"));
 process.env.ORDERS_DATA_DIR = DATA_DIR;
@@ -113,7 +114,7 @@ function verwachtBinnen(res, bericht = "hoort binnen te zijn") {
 
 test("een regel met drie velden levert een account met eigen limiet", () => {
   const { accounts, klachten } = leesGastlogins({ GASTLOGINS: "Demo@Klant.NL|Wacht|2" });
-  assert.deepEqual(accounts, [{ email: "demo@klant.nl", wachtwoord: "Wacht", dagmax: 2, telt: "beide" }]);
+  assert.deepEqual(accounts, [{ email: "demo@klant.nl", wachtwoord: "Wacht", dagmax: 2, maandmax: null, telt: "beide" }]);
   assert.deepEqual(klachten, []);
 });
 
@@ -354,4 +355,128 @@ test("een bezoeker zonder sessie merkt niets van het tegoed", async (t) => {
   // geraakt worden: die heeft geen account en dus geen tegoed.
   const s = await tenant(t, { gastlogins: "iemand@klant.nl|w|0|beide", features: { toegang: false } });
   assert.notEqual((await s.lookup("", "9")).status, 429);
+});
+
+// --- Per maand (3 december 2026) --------------------------------------------
+//
+// Vraag Dennis: een maximum aantal rapporten per maand voor een gastlogin.
+// Het derde veld krijgt een eenheid; een kaal getal blijft per dag, zodat de
+// regels die nu in Render staan niets veranderen.
+
+/** Zet eerder gebruik van deze maand in het tellerbestand, op een andere dag dan vandaag. */
+function eerderDezeMaand(email, aantal) {
+  const bestand = path.join(DATA_DIR, "internal_quota.json");
+  const data = fs.existsSync(bestand) ? JSON.parse(fs.readFileSync(bestand, "utf-8")) : { version: 1 };
+  const nu = new Date();
+  const vandaag = nu.toISOString().slice(0, 10);
+  // De eerste van de maand, of de tweede als het vandaag de eerste is: het
+  // gaat erom dat dit gebruik NIET op de dagteller van vandaag staat.
+  const dag = `${vandaag.slice(0, 8)}${vandaag.endsWith("-01") ? "02" : "01"}`;
+  data.per_account = data.per_account || {};
+  data.per_account[dag] = { ...(data.per_account[dag] || {}), [email]: aantal };
+  // En een dag van vorige maand, die niet mag meetellen.
+  const vorige = new Date(Date.UTC(nu.getUTCFullYear(), nu.getUTCMonth() - 1, 15)).toISOString().slice(0, 10);
+  data.per_account[vorige] = { ...(data.per_account[vorige] || {}), [email]: 99 };
+  fs.writeFileSync(bestand, JSON.stringify(data));
+}
+
+test("het derde veld kent een eenheid: dag, maand of allebei", () => {
+  assert.deepEqual(leesLimiet("3"), { dagmax: 3, maandmax: null }, "kaal getal blijft per dag");
+  assert.deepEqual(leesLimiet("3/dag"), { dagmax: 3, maandmax: null });
+  assert.deepEqual(leesLimiet("20/maand"), { dagmax: null, maandmax: 20 });
+  assert.deepEqual(leesLimiet("3/dag,20/maand"), { dagmax: 3, maandmax: 20 });
+  assert.deepEqual(leesLimiet("20 / maand + 3"), { dagmax: 3, maandmax: 20 });
+  assert.equal(leesLimiet("veel"), null);
+  assert.equal(leesLimiet("3/dag,4/dag"), null, "twee daglimieten is een typefout");
+
+  const [a] = leesGastlogins({ GASTLOGINS: "a@b.nl|w|20/maand|volledig" }).accounts;
+  assert.equal(a.dagmax, null);
+  assert.equal(a.maandmax, 20);
+  assert.equal(a.telt, "volledig");
+
+  const { accounts, klachten } = leesGastlogins({ GASTLOGINS: "a@b.nl|w|20/week" });
+  assert.equal(accounts[0].dagmax, 3, "een onleesbare limiet valt terug op de standaard");
+  assert.match(klachten[0], /niet te lezen/);
+  assert.doesNotMatch(klachten[0], /\bw\b\|/, "en het wachtwoord staat niet in de klacht");
+});
+
+test("GASTLOGIN_MAANDMAX is de standaard voor een regel zonder limiet", () => {
+  const lees = (env) => leesGastlogins({ GASTLOGINS: "a@b.nl|w", ...env }).accounts[0];
+  assert.deepEqual([lees({}).dagmax, lees({}).maandmax], [3, null], "zonder iets: 3 per dag");
+  const m = lees({ GASTLOGIN_MAANDMAX: "25" });
+  assert.deepEqual([m.dagmax, m.maandmax], [null, 25], "een maandstandaard vervangt de 3 per dag");
+  const b = lees({ GASTLOGIN_MAANDMAX: "25", GASTLOGIN_DAGMAX: "5" });
+  assert.deepEqual([b.dagmax, b.maandmax], [5, 25]);
+  assert.equal(leesGastlogins({ GASTLOGINS: "a@b.nl|w|2", GASTLOGIN_MAANDMAX: "25" }).accounts[0].maandmax, null,
+    "een eigen limiet op de regel gaat voor de standaard");
+});
+
+test("de krapste limiet remt, en de zin zegt welke", () => {
+  const dec = new Date(Date.UTC(2026, 11, 3));
+  const acc = { dagmax: 3, maandmax: 20, telt: "beide" };
+  assert.equal(tegoedStand(acc, { dagGebruik: 1, maandGebruik: 5, date: dec }).periode, "dag");
+  const maand = tegoedStand(acc, { dagGebruik: 1, maandGebruik: 19, date: dec });
+  assert.equal(maand.periode, "maand");
+  assert.equal(maand.tekst, "nog 1 rapport deze maand, daarna tot 1 januari op");
+  const op = tegoedStand({ maandmax: 10, dagmax: null, telt: "volledig" }, { maandGebruik: 10, date: dec });
+  assert.equal(op.tekst, "maandtegoed op — op 1 januari weer 10");
+  assert.match(op.op_tekst, /geen storing/);
+  assert.equal(tegoedStand({ dagmax: null, maandmax: null }), null, "geen limiet, geen stand");
+});
+
+test("een gast met een maandlimiet loopt vast op wat hij deze maand al deed", async (t) => {
+  eerderDezeMaand("maand@klant.nl", 2);
+  assert.equal(getMaandGebruikVoorAccount(DATA_DIR, "maand@klant.nl"), 2, "vorige maand telt niet mee");
+
+  const s = await tenant(t, {
+    gastlogins: "maand@klant.nl|w|3/maand|volledig",
+    features: { toegang: true, dagplafond: 1000 },
+  });
+  const gast = (await s.inloggen("maand@klant.nl", "w")).cookie;
+
+  const voor = await (await s.quota(gast)).json();
+  assert.equal(voor.dagmax, null, "geen daglimiet");
+  assert.equal(voor.maandmax, 3);
+  assert.equal(voor.maand_gebruik, 2);
+  assert.equal(voor.maand_resterend, 1);
+  assert.equal(voor.tegoed.periode, "maand");
+  assert.match(voor.tegoed.tekst, /^nog 1 volledig rapport deze maand/);
+
+  assert.equal((await s.render(gast)).status, 200, "de derde van de maand mag nog");
+  const vierde = await s.render(gast);
+  assert.equal(vierde.status, 429, "de vierde niet, ook al is het vandaag pas de eerste");
+  const uit = await vierde.json();
+  assert.equal(uit.code, "accountlimiet_bereikt");
+  assert.equal(uit.periode, "maand");
+  assert.match(uit.error, /3 volledige rapporten per maand\. Dat tegoed is deze maand op; vanaf 1 \w+ kan het weer\./);
+});
+
+test("dag en maand samen: de daglimiet remt eerst, de maand daarna", async (t) => {
+  eerderDezeMaand("samen@klant.nl", 4);
+  const s = await tenant(t, {
+    gastlogins: "samen@klant.nl|w|2/dag,5/maand|volledig",
+    features: { toegang: true, dagplafond: 1000 },
+  });
+  const gast = (await s.inloggen("samen@klant.nl", "w")).cookie;
+  // Maand: 4 van 5 gebruikt, dag: 0 van 2. De maand is krapper.
+  assert.equal((await s.render(gast)).status, 200);
+  const res = await s.render(gast);
+  assert.equal(res.status, 429);
+  assert.equal((await res.json()).periode, "maand", "de dag had nog ruimte; de maand niet");
+});
+
+test("een bestaande regel met een kaal getal werkt als voorheen", async (t) => {
+  const s = await tenant(t, {
+    gastlogins: "oud@klant.nl|w|1|volledig",
+    features: { toegang: true, dagplafond: 1000 },
+  });
+  const gast = (await s.inloggen("oud@klant.nl", "w")).cookie;
+  const q = await (await s.quota(gast)).json();
+  assert.equal(q.dagmax, 1);
+  assert.equal(q.maandmax, null);
+  assert.equal(q.tegoed.periode, "dag");
+  assert.equal((await s.render(gast)).status, 200);
+  const tweede = await s.render(gast);
+  assert.equal(tweede.status, 429);
+  assert.match((await tweede.json()).error, /1 volledig rapport per dag/);
 });
