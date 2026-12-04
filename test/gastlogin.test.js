@@ -480,3 +480,42 @@ test("een bestaande regel met een kaal getal werkt als voorheen", async (t) => {
   assert.equal(tweede.status, 429);
   assert.match((await tweede.json()).error, /1 volledig rapport per dag/);
 });
+
+// --- Een gebruikersnaam als inlognaam (4 december 2026) ----------------------
+//
+// Vraag Dennis: "gebruiker1|wachtwoord|..." moet ook werken. Tot nu toe werd
+// zo'n regel stil overgeslagen omdat er geen @ in stond, en kon die gast niet
+// inloggen.
+
+test("een gebruikersnaam zonder @ is een geldige inlognaam", () => {
+  const { accounts, klachten } = leesGastlogins({ GASTLOGINS: "Gebruiker1|w|20/maand\ngebruiker2|w2" });
+  assert.deepEqual(klachten, []);
+  assert.equal(accounts.length, 2);
+  assert.equal(accounts[0].email, "gebruiker1", "net als een e-mailadres zonder hoofdletters");
+  assert.equal(accounts[0].maandmax, 20);
+});
+
+test("een inlognaam met een spatie wordt overgeslagen, met een klacht zonder wachtwoord", () => {
+  const { accounts, klachten } = leesGastlogins({ GASTLOGINS: "gebruiker een|geheim123|3" });
+  assert.equal(accounts.length, 0);
+  assert.match(klachten[0], /spatie/);
+  assert.doesNotMatch(klachten[0], /geheim123/);
+});
+
+test("een gast logt in met zijn gebruikersnaam en houdt zijn eigen tegoed", async (t) => {
+  const s = await tenant(t, {
+    gastlogins: "gebruiker7|w7|1/maand|volledig",
+    features: { toegang: true, dagplafond: 1000 },
+  });
+  assert.equal((await s.inloggen("Gebruiker7", "fout")).status, 401);
+  const inlog = await s.inloggen("Gebruiker7", "w7");
+  assert.equal(inlog.status, 200, "hoofdletters in de inlognaam maken niet uit");
+  verwachtBinnen(await s.poort(inlog.cookie), "de poort gaat open");
+
+  const q = await (await s.quota(inlog.cookie)).json();
+  assert.equal(q.account, "gebruiker7");
+  assert.equal(q.maandmax, 1);
+
+  assert.equal((await s.render(inlog.cookie)).status, 200);
+  assert.equal((await s.render(inlog.cookie)).status, 429, "het maandtegoed geldt ook hier");
+});

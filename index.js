@@ -2183,7 +2183,7 @@ export function createTenantApp(config) {
     const account = checkInternalCredentials(email, password);
     if (!account) {
       loginMisluktGeteld(ip);
-      return res.status(401).json({ error: "Onjuiste e-mail of wachtwoord." });
+      return res.status(401).json({ error: "Onjuiste inlognaam of wachtwoord." });
     }
     const exp = Date.now() + INTERNAL_COOKIE_TTL_MS;
     // `soort` staat erbij om het te kunnen lezen zonder de lijst erbij te
