@@ -51,7 +51,7 @@ test("meerkeuze (24 november 2026): vinkjes zonder data-field, een onzichtbaar v
   // veld draagt hem, met de kommalijst of "geen".
   const velden = html.match(/data-field="voorkeursmaatregel"/g) || [];
   assert.equal(velden.length, 1);
-  assert.match(html, /Kies er een of meer/);
+  assert.match(html, /vink uit wat u niet wilt/);
 });
 
 test("meer gekozen maatregelen komen terug als vinkjes en als kommalijst in het veld", () => {
@@ -115,4 +115,66 @@ test("/api/tenant zegt of de vraag aan staat", async (t) => {
   assert.equal(uit.maatregelKeuze, false);
   const aan = await (await fetch(`${await tenant(t, { maatregelKeuze: true })}/api/tenant`)).json();
   assert.equal(aan.maatregelKeuze, true);
+});
+
+// Een kleine nep-DOM: genoeg om de gedelegeerde change-afhandeling te draaien.
+function laadMetDom() {
+  const vinkjes = KEUZES.map((w) => ({ value: w, checked: false, hasAttribute: (a) => a === "data-maatregelkeuze-vink" }));
+  const meldingen = [];
+  const veld = { value: "geen", checked: false, dispatchEvent: (ev) => meldingen.push({ type: ev.type, value: veld.value }) };
+  const opties = { style: { display: "none" } };
+  const sectie = {
+    isConnected: true,
+    querySelector: (s) => (s === "[data-maatregelkeuze-veld]" ? veld : s === "[data-maatregelkeuze-opties]" ? opties : null),
+    querySelectorAll: (s) => (s === "[data-maatregelkeuze-vink]" ? vinkjes : []),
+  };
+  let handler = null;
+  const document = {
+    addEventListener: (type, fn) => { if (type === "change") handler = fn; },
+    querySelector: () => sectie,
+  };
+  const ctx = { window: {}, document, Event: class { constructor(type) { this.type = type; } } };
+  vm.createContext(ctx);
+  vm.runInContext(BRON, ctx);
+  const radio = (value) => ({ name: "maatregel_behoefte", value, hasAttribute: () => false, closest: () => sectie });
+  const kies = (value) => handler({ target: radio(value) });
+  const vink = (w, aan) => {
+    const v = vinkjes.find((x) => x.value === w);
+    v.checked = aan;
+    handler({ target: Object.assign(v, { closest: () => sectie }) });
+  };
+  return { vinkjes, veld, opties, meldingen, kies, vink };
+}
+
+test("ja vinkt standaard alle maatregelen aan (5 december 2026); uitvinken haalt er een af", () => {
+  const d = laadMetDom();
+  d.kies("ja");
+  assert.equal(d.opties.style.display, "");
+  assert.ok(d.vinkjes.every((v) => v.checked));
+  assert.equal(d.veld.value, KEUZES.join(","));
+  assert.equal(d.veld.checked, true);
+  assert.equal(d.meldingen.at(-1).value, KEUZES.join(","));
+
+  d.vink("zonnepanelen", false);
+  assert.equal(d.veld.value, KEUZES.filter((k) => k !== "zonnepanelen").join(","));
+});
+
+test("nee zet alles uit; weer ja vinkt opnieuw alles aan", () => {
+  const d = laadMetDom();
+  d.kies("ja");
+  d.kies("nee");
+  assert.equal(d.opties.style.display, "none");
+  assert.ok(d.vinkjes.every((v) => !v.checked));
+  assert.equal(d.veld.value, "geen");
+  d.kies("ja");
+  assert.ok(d.vinkjes.every((v) => v.checked));
+  assert.equal(d.veld.value, KEUZES.join(","));
+});
+
+test("een eerdere eigen keuze blijft staan als ja opnieuw gekozen wordt", () => {
+  const d = laadMetDom();
+  for (const v of d.vinkjes) v.checked = v.value === "warmtepomp";
+  d.kies("ja");
+  assert.deepEqual(d.vinkjes.filter((v) => v.checked).map((v) => v.value), ["warmtepomp"]);
+  assert.equal(d.veld.value, "warmtepomp");
 });
