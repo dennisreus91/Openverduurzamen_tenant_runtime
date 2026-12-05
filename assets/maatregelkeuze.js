@@ -2,7 +2,8 @@
  *
  * De vraag "Hebt u behoefte aan specifieke maatregelen?" met, alleen bij ja,
  * de maatregelen om er een of meer uit te kiezen (meerkeuze sinds 24 november
- * 2026; daarvoor precies een). Feature van de
+ * 2026; daarvoor precies een). Sinds 5 december 2026 staan na "ja" alle
+ * maatregelen standaard aangevinkt en vinkt de klant uit wat hij niet wil. Feature van de
  * WoonWijzerWinkel (Dennis, 22 november 2026): het advies is het startpunt,
  * ook voor wie voor een warmtepomp of zonnepanelen komt. Wie er een kiest,
  * krijgt alleen scenario's met die maatregel(en); wie niets kiest het advies
@@ -123,7 +124,7 @@
       "</div></div>" +
       '<div data-maatregelkeuze-opties style="margin-top:8px' + (behoefte === "ja" ? "" : ";display:none") + '">' +
       '<div class="wizardField wizardFieldFull">' +
-      "<label>Welke maatregelen? Kies er een of meer.</label>" +
+      "<label>Welke maatregelen? Alle maatregelen staan aangevinkt; vink uit wat u niet wilt.</label>" +
       opsomming +
       // Het veld zelf: onzichtbaar, maar wel een echte radio met data-field,
       // zodat de invoerafhandeling van de app de kommalijst (of "geen") opslaat.
@@ -166,10 +167,22 @@
         schrijf(sectie, true);
         return;
       }
+      // Heeft de app het blok intussen opnieuw getekend, dan het nieuwe.
+      if (sectie.isConnected === false && document.querySelector) {
+        sectie = document.querySelector("[data-maatregelkeuze]") || sectie;
+      }
       var opties = sectie.querySelector("[data-maatregelkeuze-opties]");
       var ja = t.value === "ja";
       if (opties) opties.style.display = ja ? "" : "none";
-      if (!ja) schrijf(sectie, false);
+      if (ja) {
+        // Ja = standaard alles aangevinkt (Dennis, 5 december 2026); de klant
+        // vinkt uit wat hij niet wil. Een eerdere eigen keuze blijft staan.
+        var vinkjes = sectie.querySelectorAll("[data-maatregelkeuze-vink]");
+        var iets = false;
+        for (var i = 0; i < vinkjes.length; i += 1) if (vinkjes[i].checked) iets = true;
+        if (!iets) for (var j = 0; j < vinkjes.length; j += 1) vinkjes[j].checked = true;
+      }
+      schrijf(sectie, ja);
     });
   }
 
