@@ -155,9 +155,10 @@ test("het bericht van de aanvrager komt in de html, zonder html-injectie", () =>
   assert.match(m.html, /<br\/>/, "een nieuwe regel blijft een nieuwe regel");
 });
 
-test("onderaan de mail staat het ip-adres, niet de browser en niet de interne tenant-id", () => {
+test("onderaan de mail staan geen ip-adres, browser of interne tenant-id", () => {
   // Vraag Dennis (4 december 2026): bij DER stond hier "tenant deenergieraadgever" -- een
-  // interne id die niet meer klopt -- en een userAgent-regel waar de partner niets aan heeft.
+  // interne id die niet meer klopt -- plus een userAgent- en een ip-regel waar de partner
+  // niets aan heeft. Ook als een aanroeper `meta` nog meegeeft, komt het niet in de mail.
   const m = metOmgeving({ LEAD_EMAIL: "leads@tenant.nl" }, () =>
     bouwLeadMail({
       ...BASIS,
@@ -165,7 +166,7 @@ test("onderaan de mail staat het ip-adres, niet de browser en niet de interne te
       meta: { ip: "203.0.113.7", userAgent: "Mozilla/5.0 (Windows NT 10.0)", tenant: "deenergieraadgever" },
     })
   );
-  assert.match(m.html, /203\.0\.113\.7/, "het ip-adres blijft staan");
+  assert.doesNotMatch(m.html, /203\.0\.113\.7|>ip</, "geen ip-adres");
   assert.doesNotMatch(m.html, /userAgent|Mozilla/, "geen browserregel");
   assert.doesNotMatch(m.html, /deenergieraadgever/, "geen interne tenant-id in de html");
   assert.match(m.html, /OpenVerduurzamen/, "het merk staat er wel");

@@ -4078,9 +4078,6 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
               intro: "De bezoeker koos NEE op een gesprek en NEE op offertes. Alleen voor uw administratie en CRM; neem geen contact op.",
             }
           : {}),
-        // Alleen het ip-adres; browser en interne tenant-id horen niet in de mail aan de
-        // partner (zie LEADMAIL_META_VELDEN in lib/mail_client.js).
-        meta: { ip },
       });
 
       // OP DE ZUIL GAAT HET SNELLE RAPPORT NAAR DE BEZOEKER ZELF (feedback WoonWijzerWinkel,
