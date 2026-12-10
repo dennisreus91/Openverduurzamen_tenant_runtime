@@ -45,6 +45,7 @@ import { initFeedbackStore, appendFeedback, listFeedback, feedbackStats } from "
 import { centraalAan, kiesTeMelden, meldBestelling, meldLead, meldPostcode } from "./lib/centraal.js";
 import { rapportprofiel } from "./lib/rapportprofiel.js";
 import { legPostcodeVast, leesPostcodes, postcodeOverzicht, alsCsv, normaliseerPostcode } from "./lib/postcode_log.js";
+import { telGebeurtenis, leesTelling, maandOverzicht, maandOverzichtCsv, maakDoneWaarnemer } from "./lib/maandtelling.js";
 import { rapportVragenAan, rapportVragen, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen } from "./lib/rapport_wensen.js";
 import {
   getCurrentMonthUsage,
@@ -2646,6 +2647,23 @@ export function createTenantApp(config) {
       .catch(() => {});
   }
 
+  // De maandtelling voor de factuur: per maand en tenant het aantal snelle rapporten en
+  // warme leads (lib/maandtelling.js). ?maand=2026-12 voor één maand, ?format=csv voor Excel.
+  // Net als de postcodes alleen met ADMIN_API_KEY; zonder sleutel is de route dicht.
+  app.get("/api/admin/maandtelling", (req, res) => {
+    const key = String(process.env.ADMIN_API_KEY || "").trim();
+    const gegeven = String(req.header("x-api-key") || req.query?.token || "").trim();
+    if (!key || gegeven !== key) return res.status(401).json({ error: "Unauthorized" });
+    const maand = /^\d{4}-\d{2}$/.test(String(req.query?.maand || "")) ? String(req.query.maand) : undefined;
+    const rijen = maandOverzicht(leesTelling(), { maand });
+    if (req.query?.format === "csv") {
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="maandtelling_${config.id}${maand ? "_" + maand : ""}.csv"`);
+      return res.send(maandOverzichtCsv(rijen));
+    }
+    return res.json({ tenant: config.id, maanden: rijen });
+  });
+
   // Het overzicht van de postcodes: per postcode (of ?niveau=pc4) hoe vaak opgezocht,
   // gedownload en aangevraagd, met de conversie. ?format=csv voor Excel, ?vanaf=2026-11-01.
   //
@@ -2898,11 +2916,16 @@ export function createTenantApp(config) {
       // running uselessly when the user navigates away).
       upstreamStarted = true;
 
+      // Telt mee voor de maandfactuur (lib/maandtelling.js), maar alleen een berekening die
+      // echt af is: de report-api sluit die af met "event: done".
+      const done = maakDoneWaarnemer();
       for await (const chunk of upstreamRes.body) {
         if (res.writableEnded) break;
+        done.voer(chunk);
         res.write(chunk);
       }
       res.end();
+      if (done.klaar) telGebeurtenis({ gebeurtenis: "snel_rapport", tenant: config.id, kanaal: String(req.body?.kanaal || "").toLowerCase() === "kiosk" ? "kiosk" : "website" });
     } catch (e) {
       // Don't surface "operation aborted" as a user-facing error if it
       // was caused by the client itself disconnecting cleanly.
@@ -4162,6 +4185,12 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
           }
         })
         .catch(() => {});
+
+      // Een warme lead voor de maandfactuur (lib/maandtelling.js): de mail is weg en de
+      // bezoeker wil contact. "Geen contact gewenst" en de poortaanvraag tellen niet.
+      if (magMailen && !isPoort && !geenContactGewenst) {
+        telGebeurtenis({ gebeurtenis: "warme_lead", tenant: config.id, bron: sourcePage, kanaal });
+      }
 
       // Het bewijs voor de serverkant dat deze browser contactgegevens heeft gegeven. Zie
       // zetPoortCookie(): hierop rust de publieke aanvraag van het volledige rapport.
