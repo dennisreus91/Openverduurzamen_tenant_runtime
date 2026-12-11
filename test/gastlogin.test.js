@@ -141,6 +141,90 @@ test("een onleesbare regel wordt overgeslagen en gemeld, zonder het wachtwoord",
   assert.doesNotMatch(klachten[0], /kapot-zonder-streep/, "geen hele regel in het log");
 });
 
+// --- Gebruikersnamen zonder e-mailadres (11 december 2026) -------------------
+//
+// Niet elke gast heeft een adres: de demo-accounts van OpenVerduurzamen heten
+// "openverduurzamen234" e.d., en een nepdomein verzinnen zodat de parser
+// tevreden is, maakt de login alleen maar moeilijker over te typen.
+
+test("een gebruikersnaam zonder @ is gewoon een login", () => {
+  const { accounts, klachten } = leesGastlogins({ GASTLOGINS: "OpenVerduurzamen234|Op234!|10" });
+  assert.deepEqual(accounts, [{ email: "openverduurzamen234", wachtwoord: "Op234!", dagmax: 10, telt: "beide" }]);
+  assert.deepEqual(klachten, []);
+});
+
+test("een login met spaties of één teken wordt geweigerd", () => {
+  // Een spatie of streep in de naam breekt de regel-opbouw zelf; één teken
+  // is vrijwel zeker een typefout die per ongeluk een account wordt.
+  assert.equal(leesGastlogins({ GASTLOGINS: "met spatie|w|1" }).accounts.length, 0);
+  assert.equal(leesGastlogins({ GASTLOGINS: "a|w|1" }).accounts.length, 0);
+});
+
+test("een gebruikersnaam komt binnen en ziet zijn tegoed", async (t) => {
+  const s = await tenant(t, { gastlogins: "demogebruiker234|Demo234!|5" });
+  const gast = await s.inloggen("demogebruiker234", "Demo234!");
+  assert.equal(gast.status, 200);
+  await verwachtBinnen(await s.poort(gast.cookie), "de poort gaat ook voor een gebruikersnaam open");
+  const q = await (await s.quota(gast.cookie)).json();
+  assert.equal(q.account, "demogebruiker234");
+  assert.equal(q.dagmax, 5);
+});
+
+// --- Limieten per maand ("/maand", 11 december 2026) --------------------------
+//
+// Een demo-account met "10/maand" hoort tien keer per kalendermaand te
+// mogen, en NIET ook nog eens tien keer per dag. De maandtelling groeit uit
+// dezelfde per-dag-per-account-telling als de daglimiet.
+
+test("een limiet met '/maand' wordt een maandlimiet en géén dagrem", () => {
+  const { accounts, klachten } = leesGastlogins({ GASTLOGINS: "openverduurzamen234|Op234!|10/maand" });
+  assert.deepEqual(accounts, [{ email: "openverduurzamen234", wachtwoord: "Op234!", maandmax: 10, telt: "beide" }]);
+  assert.deepEqual(klachten, []);
+  // Geen daglimiet ernaast: anders betekent "10/maand" stiekem ook 10 per dag.
+  assert.equal("dagmax" in accounts[0], false);
+});
+
+test("een maandlimiet van 1 laat de eerste gaan en remt de rest van de maand af", async (t) => {
+  const s = await tenant(t, {
+    gastlogins: "maandje@klant.nl|w|1/maand|volledig",
+    features: { toegang: true, dagplafond: 100 },
+  });
+  const gast = (await s.inloggen("maandje@klant.nl", "w")).cookie;
+
+  assert.equal((await s.render(gast)).status, 200, "de eerste gaat door");
+
+  const tweede = await s.render(gast);
+  assert.equal(tweede.status, 429);
+  const uit = await tweede.json();
+  assert.equal(uit.code, "accountlimiet_bereikt");
+  assert.equal(uit.periode, "maand");
+  assert.equal(uit.maandmax, 1);
+  assert.match(uit.error, /1 volledig rapport per maand/);
+  assert.match(uit.error, /deze maand op/);
+  // En de dagvelden horen er niet te staan: er ís geen dagrem.
+  assert.equal("dagmax" in uit, false);
+
+  const q = await (await s.quota(gast)).json();
+  assert.equal(q.maandmax, 1);
+  assert.equal(q.maand_gebruik, 1);
+  assert.equal(q.maand_resterend, 0);
+  assert.equal("dagmax" in q, false);
+});
+
+test("verbruik van eerder vandaag telt mee in de maand", async () => {
+  // Zelfde tellerbestand, andere sleutel: wie vandaag 2 deed en een
+  // maandlimiet van 3 heeft, heeft er deze maand nog 1 te goed.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tenant-maand-"));
+  const vandaag = new Date().toISOString().slice(0, 10);
+  fs.writeFileSync(path.join(dir, "internal_quota.json"), JSON.stringify({
+    version: 1, months: {}, dagen: {}, per_account: { [vandaag]: { "gast@klant.nl": 2 } },
+  }));
+  // Rechtstreeks op de lib, want de maandtelling is een som over dagen.
+  const { getMaandGebruikVoorAccount } = await import("../lib/internal_quota.js");
+  assert.equal(getMaandGebruikVoorAccount(dir, "GAST@Klant.nl"), 2);
+  assert.equal(getMaandGebruikVoorAccount(dir, "ander@klant.nl"), 0);
+});
+
 test("een regel zonder wachtwoord levert geen account op", () => {
   // Anders zou een lege tweede kolom een account zonder wachtwoord maken.
   assert.equal(leesGastlogins({ GASTLOGINS: "a@b.nl|" }).accounts.length, 0);

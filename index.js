@@ -53,6 +53,7 @@ import {
   getQuotaMax,
   getDagGebruik,
   getDagGebruikVoorAccount,
+  getMaandGebruikVoorAccount,
   verhoogDagteller,
   verhoogAccountteller,
 } from "./lib/internal_quota.js";
@@ -689,7 +690,7 @@ export function createTenantApp(config) {
     }
     console.log(
       `[tenant-runtime] ${gastlogins.accounts.length} gastlogin(s) actief: ` +
-      gastlogins.accounts.map((a) => `${a.email} (max ${a.dagmax}/dag, telt: ${a.telt})`).join(", ")
+      gastlogins.accounts.map((a) => `${a.email} (max ${a.maandmax !== undefined ? `${a.maandmax}/maand` : `${a.dagmax}/dag`}, telt: ${a.telt})`).join(", ")
     );
   }
 
@@ -704,7 +705,13 @@ export function createTenantApp(config) {
     if (!wie) return null;
     if (wie === vastAccountEmail()) return { email: wie, soort: "vast", dagmax: 0 };
     const gast = gastlogins.accounts.find((a) => a.email === wie);
-    return gast ? { email: gast.email, soort: "gast", dagmax: gast.dagmax, telt: gast.telt } : null;
+    // Daglimiet of maandlimiet meenemen zoals het account het heeft — de
+    // tegoedcontroles en de quotabaar lezen precies een van beide.
+    return gast
+      ? gast.maandmax !== undefined
+        ? { email: gast.email, soort: "gast", maandmax: gast.maandmax, telt: gast.telt }
+        : { email: gast.email, soort: "gast", dagmax: gast.dagmax, telt: gast.telt }
+      : null;
   }
 
   /** Vergelijking in constante tijd; lengteverschil lekt niet via de tijd. */
@@ -2191,27 +2198,36 @@ export function createTenantApp(config) {
    * @returns {object|null} null = doorgaan; anders de body voor een 429.
    */
   function gastTegoedBlokkeert(account, soort) {
-    if (account?.soort !== "gast" || !(account.dagmax >= 0)) return null;
+    // Per maand (a.maandmax) of per dag (a.dagmax) — een account heeft er
+    // precies één van beiden; de parser zet nooit allebei. Het vaste account
+    // heeft dagmax 0 en valt daarmee gewoon in de dagtak.
+    const perMaand = account?.maandmax !== undefined;
+    const max = perMaand ? account.maandmax : account?.dagmax;
+    if (account?.soort !== "gast" || !(max >= 0)) return null;
     if (!(soort === "snel" ? teltSnel(account) : teltVolledig(account))) return null;
 
-    const gebruikt = getDagGebruikVoorAccount(dataDir, account.email);
-    if (gebruikt >= account.dagmax) {
+    const gebruikt = perMaand
+      ? getMaandGebruikVoorAccount(dataDir, account.email)
+      : getDagGebruikVoorAccount(dataDir, account.email);
+    if (gebruikt >= max) {
       // De eenheid volgt de instelling, want "volledige rapporten" is
       // misleidend zodra het opzoeken ook meetelt -- dan is de gast door zijn
       // tegoed heen zonder ooit een volledig rapport te hebben aangevraagd.
-      const een = account.dagmax === 1;
+      const een = max === 1;
       const eenheid = teltSnel(account) && teltVolledig(account)
-        ? (een ? "1 rapport" : `${account.dagmax} rapporten`)
+        ? (een ? "1 rapport" : `${max} rapporten`)
         : teltSnel(account)
-          ? (een ? "1 woning" : `${account.dagmax} woningen`)
-          : (een ? "1 volledig rapport" : `${account.dagmax} volledige rapporten`);
+          ? (een ? "1 woning" : `${max} woningen`)
+          : (een ? "1 volledig rapport" : `${max} volledige rapporten`);
       return {
-        error: account.dagmax === 0
+        error: max === 0
           ? "Dit account kan geen rapporten aanvragen."
-          : `Dit account mag ${eenheid} per dag. Dat tegoed is vandaag op; morgen kan het weer.`,
+          : perMaand
+            ? `Dit account mag ${eenheid} per maand. Dat tegoed is deze maand op; volgende maand kan het weer.`
+            : `Dit account mag ${eenheid} per dag. Dat tegoed is vandaag op; morgen kan het weer.`,
         code: "accountlimiet_bereikt",
-        dagmax: account.dagmax,
-        dag_gebruik: gebruikt,
+        periode: perMaand ? "maand" : "dag",
+        ...(perMaand ? { maandmax: max, maand_gebruik: gebruikt } : { dagmax: max, dag_gebruik: gebruikt }),
         telt: account.telt,
         telt_uitleg: teltUitleg(account),
       };
@@ -2367,6 +2383,19 @@ export function createTenantApp(config) {
     // niets voor iemand aan wie je de tool laat zien.
     const account = sessie?.account || null;
     if (!tokenOk && account?.soort === "gast") {
+      // Zelfde periode-keuze als gastTegoedBlokkeert: maandmax of dagmax.
+      if (account.maandmax !== undefined) {
+        const gebruiktM = getMaandGebruikVoorAccount(dataDir, account.email);
+        return res.json({
+          account: account.email,
+          maand: new Date().toISOString().slice(0, 7),
+          maand_gebruik: gebruiktM,
+          maandmax: account.maandmax,
+          maand_resterend: Math.max(0, account.maandmax - gebruiktM),
+          telt: account.telt,
+          telt_uitleg: teltUitleg(account),
+        });
+      }
       const gebruikt = getDagGebruikVoorAccount(dataDir, account.email);
       return res.json({
         account: account.email,
@@ -2377,7 +2406,7 @@ export function createTenantApp(config) {
         // WAAR HET TEGOED VOOR GELDT, in de respons en niet in het sjabloon.
         // Dezelfde zin hoort op de tool en op de interne intakepagina te
         // staan, in beide tenants. Vier kopieen die uit elkaar lopen is
-        // precies hoe je iemand laat denken dat het om twee tegoeden gaat.
+        // precies hoe iemand laat denken dat het om twee tegoeden gaat.
         telt: account.telt,
         telt_uitleg: teltUitleg(account),
       });
