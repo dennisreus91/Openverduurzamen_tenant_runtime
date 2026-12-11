@@ -171,3 +171,50 @@ test("zonder de vragen aan worden meegestuurde wensen genegeerd", async (t) => {
   });
   assert.equal(r.status, 200, "het vinkje beslist, en dat stond uit");
 });
+
+// --- Het gesprek als onderdeel van de dienst (GESPREK_IN_DIENST, 11-12-2026) -----------
+
+import { gesprekInDienstAan, wensenRijen, wensenVoorCentraal } from "../lib/rapport_wensen.js";
+import fs from "node:fs";
+
+const MET_VRAGEN = { ...CONFIG, features: { rapportVragen: true } };
+
+test("GESPREK_IN_DIENST staat alleen aan met de vragen aan en een duidelijke ja", () => {
+  assert.equal(gesprekInDienstAan(MET_VRAGEN, { GESPREK_IN_DIENST: "1" }), true);
+  assert.equal(gesprekInDienstAan(MET_VRAGEN, {}), false, "standaard uit");
+  assert.equal(gesprekInDienstAan(MET_VRAGEN, { GESPREK_IN_DIENST: "0" }), false, "uit te zetten");
+  assert.equal(gesprekInDienstAan(CONFIG, { GESPREK_IN_DIENST: "1" }), false, "zonder rapportvragen niets");
+});
+
+test("de teksten benadrukken het gesprek als voordeel, en het afslaan is een eigen zin", () => {
+  const v = rapportVragen(MET_VRAGEN, { GESPREK_IN_DIENST: "1" });
+  assert.equal(v.gesprekInDienst, true);
+  assert.match(v.gesprekTekst, /gratis gesprek met een expert van WoonWijzerWinkel/);
+  assert.match(v.gesprekTekst, /onderdeel|hoort dit gesprek bij onze dienst/);
+  assert.match(v.geenGesprek, /geen gesprek/i);
+  assert.match(v.offertes, /offertes/, "offertes blijven een eigen vraag");
+  assert.equal("gesprekInDienst" in rapportVragen(MET_VRAGEN, {}), false);
+});
+
+test("leadmail, toestemmingstekst en centrale database noemen de dienst als grondslag", () => {
+  process.env.GESPREK_IN_DIENST = "1";
+  try {
+    const wensen = { ...leesRapportWensen({ expertGesprek: "ja", offertes: "nee", scenario: "Geen voorkeur" }), gesprekInDienst: true };
+    assert.deepEqual(wensenRijen(wensen)[0], ["Gratis expertgesprek (onderdeel van de dienst)", "Ja"]);
+    assert.deepEqual(wensenRijen({ ...wensen, expertGesprek: false })[0], ["Gratis expertgesprek (onderdeel van de dienst)", "Afgemeld"]);
+    assert.match(toestemmingsTekstUitWensen(wensen, MET_VRAGEN), /niet afgemeld \(onderdeel van de dienst\)/);
+    assert.equal(wensenVoorCentraal(wensen).grondslag_gesprek, "dienst");
+    assert.equal("grondslag_gesprek" in wensenVoorCentraal({ ...wensen, gesprekInDienst: undefined }), false);
+  } finally {
+    delete process.env.GESPREK_IN_DIENST;
+  }
+});
+
+test("het venster zet het afslaan als leeg vakje neer, nooit vooraf aangevinkt", () => {
+  const bron = fs.readFileSync(new URL("../assets/contact_modal.js", import.meta.url), "utf-8");
+  const blok = bron.slice(bron.indexOf("function gesprekInDienstBlok"), bron.indexOf("vragenBlok.appendChild(v.gesprekInDienst"));
+  assert.match(blok, /vak\.name = "wensGeenGesprek";\s*vak\.checked = false;/);
+  assert.doesNotMatch(blok, /checked = true/);
+  // Zonder vinkje is het antwoord ja; met vinkje nee.
+  assert.match(bron, /expertGesprek: geenGesprek \? \(geenGesprek\.checked \? "nee" : "ja"\)/);
+});

@@ -314,7 +314,11 @@
         if (rij && !bekend) rij.style.display = kort ? "none" : "";
       }
       if (tel) {
-        const expertJa = Boolean(vragenBlok && vragenBlok.querySelector("input[name='wensExpert'][value='ja']:checked"));
+        // Bij het gesprek als onderdeel van de dienst: ja zolang "geen gesprek" leeg is.
+        const geenGesprekVak = vragenBlok && vragenBlok.querySelector("input[name='wensGeenGesprek']");
+        const expertJa = geenGesprekVak
+          ? !geenGesprekVak.checked
+          : Boolean(vragenBlok && vragenBlok.querySelector("input[name='wensExpert'][value='ja']:checked"));
         const nodig = !kort || expertJa;
         tel.required = nodig;
         const rij = rijVan(tel);
@@ -468,6 +472,13 @@
       // Het merk op de pagina, niet de opvolgpartner: met de vragen aan gaan de gegevens
       // altijd naar de tenant zelf (besluit Dennis, 20 november 2026).
       const merk = (tenantData && tenantData.brand && tenantData.brand.name) || "ons";
+      // Is het gesprek onderdeel van de dienst (GESPREK_IN_DIENST), dan klopt "alleen contact
+      // als u kiest voor een gesprek" niet meer: het gesprek staat dan standaard aan en de
+      // bezoeker meldt zich af. De zin zegt dan wat er wel gebeurt.
+      const gesprekInDienst = Boolean(metVragen && tenantData.rapportVragen && tenantData.rapportVragen.gesprekInDienst);
+      const contactZin = gesprekInDienst
+        ? "Uw gegevens gaan naar " + merk + "; een expert neemt contact met u op voor uw gratis gesprek, tenzij u dat hieronder afmeldt."
+        : null;
       // OP DE ZUIL GAAT HET SNELLE RAPPORT PER E-MAIL (feedback WoonWijzerWinkel, 24 november
       // 2026): een download zou op de schijf van de zuil belanden. Zelfde formulier, andere
       // woorden. De runtime mailt de pdf naar het e-mailadres uit dit formulier.
@@ -475,7 +486,7 @@
       if (zuil) {
         if (titleEl) titleEl.textContent = "Rapport naar uw e-mail";
         if (leadEl) leadEl.innerHTML = "Vul uw e-mailadres in, dan sturen wij het snelle rapport direct als pdf naar u toe." +
-          (metVragen ? " Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u hieronder kiest voor een gesprek of voor offertes." : "");
+          (metVragen ? " " + (contactZin || "Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u hieronder kiest voor een gesprek of voor offertes.") : "");
         if (successBox) successBox.textContent = "Dank u wel. Het rapport is onderweg naar uw e-mailadres.";
         if (submitBtn) submitBtn.textContent = "Rapport versturen";
         return;
@@ -493,9 +504,9 @@
       }
       if (leadEl) {
         leadEl.innerHTML = metVragen && downloadModus
-          ? "Vul uw gegevens in en laat ons weten wat u wilt, dan begint de download direct. Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u hieronder kiest voor een gesprek of voor offertes."
+          ? "Vul uw gegevens in en laat ons weten wat u wilt, dan begint de download direct. " + (contactZin || "Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u hieronder kiest voor een gesprek of voor offertes.")
           : metVragen
-          ? "U krijgt het volledige rapport per e-mail: de passende maatregelen, de volgorde, de kosten, de subsidies en wat het met uw woningwaarde doet. Laat hieronder ook weten wat u wilt. Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u kiest voor een gesprek of voor offertes."
+          ? "U krijgt het volledige rapport per e-mail: de passende maatregelen, de volgorde, de kosten, de subsidies en wat het met uw woningwaarde doet. Laat hieronder ook weten wat u wilt. " + (contactZin || "Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u kiest voor een gesprek of voor offertes.")
           : downloadModus
           ? "De download begint zo. Wilt u dat " + partner + " dit rapport met u doorneemt? Zet dan het vinkje hieronder. Zonder vinkje krijgt u het rapport net zo goed en gaan uw gegevens niet naar hen toe."
           : poortModus
@@ -658,11 +669,38 @@
         groep.appendChild(rij);
         return groep;
       }
-      vragenBlok.appendChild(jaNeeVraag("wensExpert", v.expertGesprek));
+      // HET GESPREK ALS ONDERDEEL VAN DE DIENST (GESPREK_IN_DIENST, lib/rapport_wensen.js).
+      // Geen ja/nee maar een vermelding van het gesprek, met een LEEG vakje om het af te
+      // slaan. Nooit vooraf aangevinkt: zie de uitleg in lib/rapport_wensen.js.
+      function gesprekInDienstBlok() {
+        const blok = document.createElement("div");
+        blok.setAttribute("data-gesprek-in-dienst", "");
+        blok.style.cssText = "display:flex;flex-direction:column;gap:.4rem;padding:.75rem;border-radius:8px;background:rgba(0,0,0,.04);";
+        const kop = document.createElement("strong");
+        kop.style.cssText = "font-size:.95rem;line-height:1.4;";
+        kop.textContent = v.gesprekKop || "";
+        const tekst = document.createElement("p");
+        tekst.style.cssText = "margin:0;font-size:.9rem;line-height:1.45;";
+        tekst.textContent = v.gesprekTekst || "";
+        const l = document.createElement("label");
+        l.style.cssText = "display:inline-flex;align-items:center;gap:.45rem;font-size:.85rem;cursor:pointer;";
+        const vak = document.createElement("input");
+        vak.type = "checkbox";
+        vak.name = "wensGeenGesprek";
+        vak.checked = false;
+        vak.style.cssText = "width:18px;height:18px;margin:0;flex:0 0 auto;";
+        l.appendChild(vak);
+        l.appendChild(document.createTextNode(v.geenGesprek || "Ik wil geen gesprek."));
+        blok.appendChild(kop);
+        blok.appendChild(tekst);
+        blok.appendChild(l);
+        return blok;
+      }
+      vragenBlok.appendChild(v.gesprekInDienst ? gesprekInDienstBlok() : jaNeeVraag("wensExpert", v.expertGesprek));
       vragenBlok.appendChild(jaNeeVraag("wensOffertes", v.offertes));
       // Het telefoonnummer verschijnt en verdwijnt met het antwoord op het expertgesprek.
       vragenBlok.addEventListener("change", function (e) {
-        if (e.target && e.target.name === "wensExpert") zetContactVelden();
+        if (e.target && (e.target.name === "wensExpert" || e.target.name === "wensGeenGesprek")) zetContactVelden();
       });
 
       const keuze = document.createElement("label");
@@ -758,8 +796,10 @@
         const r = vragenBlok.querySelector("input[name='" + naam + "']:checked");
         return r ? r.value : "";
       };
+      // Bij het gesprek als onderdeel van de dienst is "ja" de stand zonder vinkje.
+      const geenGesprek = vragenBlok.querySelector("input[name='wensGeenGesprek']");
       return {
-        expertGesprek: gekozen("wensExpert"),
+        expertGesprek: geenGesprek ? (geenGesprek.checked ? "nee" : "ja") : gekozen("wensExpert"),
         offertes: gekozen("wensOffertes"),
         scenario: vragenBlok.querySelector("[name='wensScenario']")?.value || "",
       };
