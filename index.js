@@ -46,7 +46,7 @@ import { centraalAan, kiesTeMelden, meldBestelling, meldLead, meldPostcode } fro
 import { rapportprofiel } from "./lib/rapportprofiel.js";
 import { legPostcodeVast, leesPostcodes, postcodeOverzicht, alsCsv, normaliseerPostcode } from "./lib/postcode_log.js";
 import { telGebeurtenis, leesTelling, maandOverzicht, maandOverzichtCsv, maakDoneWaarnemer } from "./lib/maandtelling.js";
-import { rapportVragenAan, rapportVragen, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen } from "./lib/rapport_wensen.js";
+import { rapportVragenAan, rapportVragen, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen, gesprekInDienstAan } from "./lib/rapport_wensen.js";
 import {
   getCurrentMonthUsage,
   incrementInternalQuota,
@@ -58,7 +58,7 @@ import {
   verhoogDagteller,
   verhoogAccountteller,
 } from "./lib/internal_quota.js";
-import { leesBestedingsruimteGebruikers, bestedingsruimteVoor } from "./lib/bestedingsruimte_gebruikers.js";
+import { leesBestedingsruimteGebruikers, bestedingsruimteVoor, bestedingsruimteVoorIedereen } from "./lib/bestedingsruimte_gebruikers.js";
 import { leesGastlogins, teltSnel, teltVolledig, teltUitleg, limietTekst, tegoedStand, volgendeMaandTekst } from "./lib/gastlogins.js";
 import { maakSnelheidsgrens } from "./lib/snelheidsgrens.js";
 
@@ -703,7 +703,10 @@ export function createTenantApp(config) {
   // Render is een herstart. In de log alleen het aantal: de namen staan al bij
   // de gastlogins, en het vaste account hoort daar niet bij.
   const bestedingsruimteGebruikers = leesBestedingsruimteGebruikers();
-  if (bestedingsruimteGebruikers.size) {
+  const bestedingsruimteIedereen = bestedingsruimteVoorIedereen();
+  if (bestedingsruimteIedereen) {
+    console.log("[tenant-runtime] bestedingsruimte aan voor iedere bezoeker (BESTEDINGSRUIMTE_ALLE)");
+  } else if (bestedingsruimteGebruikers.size) {
     console.log(`[tenant-runtime] bestedingsruimte aan voor ${bestedingsruimteGebruikers.size} gebruiker(s)`);
   }
 
@@ -970,7 +973,7 @@ export function createTenantApp(config) {
         else delete r.labelPdfUpload;
         // Per gebruiker AAN, nooit uit: wie niet op de lijst staat houdt wat
         // de tenantconfig zegt (bij alle tenants nu: niets, dus uit).
-        if (bestedingsruimteVoor(inlognaam, bestedingsruimteGebruikers)) r.bestedingsruimte = true;
+        if (bestedingsruimteIedereen || bestedingsruimteVoor(inlognaam, bestedingsruimteGebruikers)) r.bestedingsruimte = true;
         return r;
       })(),
     };
@@ -2356,6 +2359,7 @@ export function createTenantApp(config) {
         },
       });
       postcodeVastleggen(address.postalcode, "volledig_aangevraagd");
+      telGebeurtenis({ gebeurtenis: "volledig_rapport", tenant: config.id });
       return res.json(payload);
     } catch (e) {
       return res.status(500).json({ error: e?.message || String(e) });
@@ -2435,6 +2439,7 @@ export function createTenantApp(config) {
         },
       });
       postcodeVastleggen(address.postalcode, "volledig_aangevraagd");
+      telGebeurtenis({ gebeurtenis: "volledig_rapport", tenant: config.id });
       return res.json(payload);
     } catch (e) {
       return res.status(500).json({ error: e?.message || String(e) });
@@ -3771,6 +3776,9 @@ export function createTenantApp(config) {
       // die vragen aan is er geen los vinkje meer: ja op het expertgesprek of op offertes
       // IS de vraag om contact. Zie lib/rapport_wensen.js.
       const wensen = rapportVragenAan(config) ? leesRapportWensen(body.wensen) : null;
+      // Het gesprek als onderdeel van de dienst (lib/rapport_wensen.js): de antwoorden blijven
+      // ja/nee, maar leadmail, toestemmingstekst en centrale database noemen de grondslag.
+      if (wensen && gesprekInDienstAan(config)) wensen.gesprekInDienst = true;
       const akkoord = wensen ? toestemmingUitWensen(wensen) : body.akkoord === true;
 
       const errors = [];
@@ -4202,7 +4210,10 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
       zetPoortCookie(res, { email, naam: [firstName, lastName].filter(Boolean).join(" ") });
       // De download telt mee in de conversie per postcode. De aanvraag van het volledige
       // rapport legt /api/full/aanvraag zelf vast, zodat die niet dubbel telt.
-      if (sourcePage === "snel_rapport_download") postcodeVastleggen(ctxIn.address?.postalcode, "rapport_gedownload");
+      if (sourcePage === "snel_rapport_download") {
+        postcodeVastleggen(ctxIn.address?.postalcode, "rapport_gedownload");
+        telGebeurtenis({ gebeurtenis: "snel_download", tenant: config.id, kanaal });
+      }
       return res.json({ ok: true, ...(kanaal === "kiosk" && sourcePage === "snel_rapport_download" ? { rapport_gemaild: rapportGemaild } : {}) });
     } catch (e) {
       // eslint-disable-next-line no-console

@@ -14,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { leesBestedingsruimteGebruikers, bestedingsruimteVoor } from "../lib/bestedingsruimte_gebruikers.js";
+import { leesBestedingsruimteGebruikers, bestedingsruimteVoor, bestedingsruimteVoorIedereen } from "../lib/bestedingsruimte_gebruikers.js";
 
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tenant-bestedingsruimte-"));
 process.env.ORDERS_DATA_DIR = DATA_DIR;
@@ -60,7 +60,7 @@ async function listen(handler) {
  * De lijst staat in de omgeving voordat de app wordt gebouwd, net als in
  * Render, waar een wijziging een herstart is.
  */
-async function tenant(t, { gebruikers, gastlogins = "gast@kantoor.nl|gastww|20;buiten@kantoor.nl|buitenww|20" } = {}) {
+async function tenant(t, { gebruikers, alle, gastlogins = "gast@kantoor.nl|gastww|20;buiten@kantoor.nl|buitenww|20" } = {}) {
   const ontvangen = {};
   const upstream = await listen((req, res) => {
     let raw = "";
@@ -83,6 +83,8 @@ async function tenant(t, { gebruikers, gastlogins = "gast@kantoor.nl|gastww|20;b
   });
   if (gebruikers === undefined) delete process.env.BESTEDINGSRUIMTE_GEBRUIKERS;
   else process.env.BESTEDINGSRUIMTE_GEBRUIKERS = gebruikers;
+  if (alle === undefined) delete process.env.BESTEDINGSRUIMTE_ALLE;
+  else process.env.BESTEDINGSRUIMTE_ALLE = alle;
   const { createTenantApp } = await import("../index.js");
   const app = createTenantApp({ id: "testtenant", brand: { name: "Test" }, features: { toegang: true }, report: { profiel: "standaard" } });
   const server = await listen(app);
@@ -154,4 +156,23 @@ test("volledig rapport: het account uit de bestelling bepaalt het, ook buiten de
 test("volledig rapport: een gebruiker buiten de lijst krijgt het veld niet", async (t) => {
   const s = await tenant(t, { gebruikers: "gast@kantoor.nl" });
   assert.equal((await s.volledig(await s.inloggen("buiten@kantoor.nl", "buitenww"))).bestedingsruimte, undefined);
+});
+
+// --- Voor iedere bezoeker (WoonWijzerWinkel, 11-12-2026) ---------------------
+
+test("BESTEDINGSRUIMTE_ALLE staat alleen aan met een duidelijke ja", () => {
+  for (const v of ["1", "true", "JA", " aan "]) assert.equal(bestedingsruimteVoorIedereen({ BESTEDINGSRUIMTE_ALLE: v }), true, v);
+  for (const v of [undefined, "", "0", "false", "nee", "uit", "tru"]) assert.equal(bestedingsruimteVoorIedereen({ BESTEDINGSRUIMTE_ALLE: v }), false, String(v));
+});
+
+// De testtenant staat achter een inlog; een gebruiker buiten de lijst staat
+// hier voor elke bezoeker.
+test("met BESTEDINGSRUIMTE_ALLE=1 krijgt ook wie niet op de lijst staat het veld", async (t) => {
+  const s = await tenant(t, { alle: "1" });
+  assert.equal((await s.snel(await s.inloggen("buiten@kantoor.nl", "buitenww"))).bestedingsruimte, true);
+});
+
+test("met BESTEDINGSRUIMTE_ALLE=0 blijft het uit", async (t) => {
+  const s = await tenant(t, { alle: "0" });
+  assert.equal("bestedingsruimte" in (await s.snel(await s.inloggen("buiten@kantoor.nl", "buitenww"))), false);
 });

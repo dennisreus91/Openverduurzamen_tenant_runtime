@@ -314,7 +314,11 @@
         if (rij && !bekend) rij.style.display = kort ? "none" : "";
       }
       if (tel) {
-        const expertJa = Boolean(vragenBlok && vragenBlok.querySelector("input[name='wensExpert'][value='ja']:checked"));
+        // Bij het gesprek als onderdeel van de dienst: ja zolang "geen gesprek" leeg is.
+        const geenGesprekVak = vragenBlok && vragenBlok.querySelector("input[name='wensGeenGesprek']");
+        const expertJa = geenGesprekVak
+          ? !geenGesprekVak.checked
+          : Boolean(vragenBlok && vragenBlok.querySelector("input[name='wensExpert'][value='ja']:checked"));
         const nodig = !kort || expertJa;
         tel.required = nodig;
         const rij = rijVan(tel);
@@ -658,11 +662,38 @@
         groep.appendChild(rij);
         return groep;
       }
-      vragenBlok.appendChild(jaNeeVraag("wensExpert", v.expertGesprek));
+      // HET GESPREK ALS ONDERDEEL VAN DE DIENST (GESPREK_IN_DIENST, lib/rapport_wensen.js).
+      // Geen ja/nee maar een vermelding van het gesprek, met een LEEG vakje om het af te
+      // slaan. Nooit vooraf aangevinkt: zie de uitleg in lib/rapport_wensen.js.
+      function gesprekInDienstBlok() {
+        const blok = document.createElement("div");
+        blok.setAttribute("data-gesprek-in-dienst", "");
+        blok.style.cssText = "display:flex;flex-direction:column;gap:.4rem;padding:.75rem;border-radius:8px;background:rgba(0,0,0,.04);";
+        const kop = document.createElement("strong");
+        kop.style.cssText = "font-size:.95rem;line-height:1.4;";
+        kop.textContent = v.gesprekKop || "";
+        const tekst = document.createElement("p");
+        tekst.style.cssText = "margin:0;font-size:.9rem;line-height:1.45;";
+        tekst.textContent = v.gesprekTekst || "";
+        const l = document.createElement("label");
+        l.style.cssText = "display:inline-flex;align-items:center;gap:.45rem;font-size:.85rem;cursor:pointer;";
+        const vak = document.createElement("input");
+        vak.type = "checkbox";
+        vak.name = "wensGeenGesprek";
+        vak.checked = false;
+        vak.style.cssText = "width:18px;height:18px;margin:0;flex:0 0 auto;";
+        l.appendChild(vak);
+        l.appendChild(document.createTextNode(v.geenGesprek || "Ik wil geen gesprek."));
+        blok.appendChild(kop);
+        blok.appendChild(tekst);
+        blok.appendChild(l);
+        return blok;
+      }
+      vragenBlok.appendChild(v.gesprekInDienst ? gesprekInDienstBlok() : jaNeeVraag("wensExpert", v.expertGesprek));
       vragenBlok.appendChild(jaNeeVraag("wensOffertes", v.offertes));
       // Het telefoonnummer verschijnt en verdwijnt met het antwoord op het expertgesprek.
       vragenBlok.addEventListener("change", function (e) {
-        if (e.target && e.target.name === "wensExpert") zetContactVelden();
+        if (e.target && (e.target.name === "wensExpert" || e.target.name === "wensGeenGesprek")) zetContactVelden();
       });
 
       const keuze = document.createElement("label");
@@ -758,8 +789,10 @@
         const r = vragenBlok.querySelector("input[name='" + naam + "']:checked");
         return r ? r.value : "";
       };
+      // Bij het gesprek als onderdeel van de dienst is "ja" de stand zonder vinkje.
+      const geenGesprek = vragenBlok.querySelector("input[name='wensGeenGesprek']");
       return {
-        expertGesprek: gekozen("wensExpert"),
+        expertGesprek: geenGesprek ? (geenGesprek.checked ? "nee" : "ja") : gekozen("wensExpert"),
         offertes: gekozen("wensOffertes"),
         scenario: vragenBlok.querySelector("[name='wensScenario']")?.value || "",
       };
