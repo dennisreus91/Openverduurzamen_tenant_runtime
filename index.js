@@ -58,7 +58,7 @@ import {
   verhoogDagteller,
   verhoogAccountteller,
 } from "./lib/internal_quota.js";
-import { leesBestedingsruimteGebruikers, bestedingsruimteVoor, bestedingsruimteVoorIedereen } from "./lib/bestedingsruimte_gebruikers.js";
+import { leesBestedingsruimteGebruikers, leesBestedingsruimteUit, bestedingsruimteAan, bestedingsruimteVoorIedereen } from "./lib/bestedingsruimte_gebruikers.js";
 import { leesGastlogins, teltSnel, teltVolledig, teltUitleg, limietTekst, tegoedStand, volgendeMaandTekst } from "./lib/gastlogins.js";
 import { maakSnelheidsgrens } from "./lib/snelheidsgrens.js";
 
@@ -704,8 +704,9 @@ export function createTenantApp(config) {
   // de gastlogins, en het vaste account hoort daar niet bij.
   const bestedingsruimteGebruikers = leesBestedingsruimteGebruikers();
   const bestedingsruimteIedereen = bestedingsruimteVoorIedereen();
+  const bestedingsruimteUit = leesBestedingsruimteUit();
   if (bestedingsruimteIedereen) {
-    console.log("[tenant-runtime] bestedingsruimte aan voor iedere bezoeker (BESTEDINGSRUIMTE_ALLE)");
+    console.log(`[tenant-runtime] bestedingsruimte aan voor iedere bezoeker (BESTEDINGSRUIMTE_ALLE), uitgezet voor ${bestedingsruimteUit.size} gebruiker(s)`);
   } else if (bestedingsruimteGebruikers.size) {
     console.log(`[tenant-runtime] bestedingsruimte aan voor ${bestedingsruimteGebruikers.size} gebruiker(s)`);
   }
@@ -971,9 +972,10 @@ export function createTenantApp(config) {
         const r = { ...(config.report || {}) };
         if (labelPdfAan()) r.labelPdfUpload = true;
         else delete r.labelPdfUpload;
-        // Per gebruiker AAN, nooit uit: wie niet op de lijst staat houdt wat
-        // de tenantconfig zegt (bij alle tenants nu: niets, dus uit).
-        if (bestedingsruimteIedereen || bestedingsruimteVoor(inlognaam, bestedingsruimteGebruikers)) r.bestedingsruimte = true;
+        // Aan voor iedereen (BESTEDINGSRUIMTE_ALLE) of per gebruiker, behalve
+        // wie op BESTEDINGSRUIMTE_UIT staat. Anders geldt de tenantconfig
+        // (bij alle tenants nu: niets, dus uit).
+        if (bestedingsruimteAan(inlognaam, { iedereen: bestedingsruimteIedereen, gebruikers: bestedingsruimteGebruikers, uit: bestedingsruimteUit })) r.bestedingsruimte = true;
         return r;
       })(),
     };
