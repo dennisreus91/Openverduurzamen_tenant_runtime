@@ -14,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { leesBestedingsruimteGebruikers, bestedingsruimteVoor, bestedingsruimteVoorIedereen } from "../lib/bestedingsruimte_gebruikers.js";
+import { leesBestedingsruimteGebruikers, leesBestedingsruimteUit, bestedingsruimteAan, bestedingsruimteVoor, bestedingsruimteVoorIedereen } from "../lib/bestedingsruimte_gebruikers.js";
 
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tenant-bestedingsruimte-"));
 process.env.ORDERS_DATA_DIR = DATA_DIR;
@@ -60,7 +60,7 @@ async function listen(handler) {
  * De lijst staat in de omgeving voordat de app wordt gebouwd, net als in
  * Render, waar een wijziging een herstart is.
  */
-async function tenant(t, { gebruikers, alle, gastlogins = "gast@kantoor.nl|gastww|20;buiten@kantoor.nl|buitenww|20" } = {}) {
+async function tenant(t, { gebruikers, alle, uit, gastlogins = "gast@kantoor.nl|gastww|20;buiten@kantoor.nl|buitenww|20" } = {}) {
   const ontvangen = {};
   const upstream = await listen((req, res) => {
     let raw = "";
@@ -85,6 +85,8 @@ async function tenant(t, { gebruikers, alle, gastlogins = "gast@kantoor.nl|gastw
   else process.env.BESTEDINGSRUIMTE_GEBRUIKERS = gebruikers;
   if (alle === undefined) delete process.env.BESTEDINGSRUIMTE_ALLE;
   else process.env.BESTEDINGSRUIMTE_ALLE = alle;
+  if (uit === undefined) delete process.env.BESTEDINGSRUIMTE_UIT;
+  else process.env.BESTEDINGSRUIMTE_UIT = uit;
   const { createTenantApp } = await import("../index.js");
   const app = createTenantApp({ id: "testtenant", brand: { name: "Test" }, features: { toegang: true }, report: { profiel: "standaard" } });
   const server = await listen(app);
@@ -175,4 +177,27 @@ test("met BESTEDINGSRUIMTE_ALLE=1 krijgt ook wie niet op de lijst staat het veld
 test("met BESTEDINGSRUIMTE_ALLE=0 blijft het uit", async (t) => {
   const s = await tenant(t, { alle: "0" });
   assert.equal("bestedingsruimte" in (await s.snel(await s.inloggen("buiten@kantoor.nl", "buitenww"))), false);
+});
+
+// --- Standaard aan, bewust uit per gebruiker (De Energie Raadgever, 13-12-2026) ---
+
+test("de uit-lijst wint van iedereen-aan en van de aan-lijst", () => {
+  const uit = leesBestedingsruimteUit({ BESTEDINGSRUIMTE_UIT: " Buiten@Kantoor.nl ; openverduurzamen236" });
+  const gebruikers = new Set(["buiten@kantoor.nl"]);
+  assert.equal(bestedingsruimteAan("buiten@kantoor.nl", { iedereen: true, gebruikers, uit }), false);
+  assert.equal(bestedingsruimteAan("OpenVerduurzamen236", { iedereen: true, uit }), false);
+  assert.equal(bestedingsruimteAan("gast@kantoor.nl", { iedereen: true, uit }), true);
+  assert.equal(bestedingsruimteAan(null, { iedereen: true, uit }), true, "iedereen-aan geldt ook zonder inlognaam");
+  assert.equal(bestedingsruimteAan("gast@kantoor.nl", { uit }), false, "zonder iedereen-aan en lijst: uit");
+});
+
+test("snel rapport: iedereen aan, behalve wie op BESTEDINGSRUIMTE_UIT staat", async (t) => {
+  const s = await tenant(t, { alle: "1", uit: "buiten@kantoor.nl" });
+  assert.equal((await s.snel(await s.inloggen("gast@kantoor.nl", "gastww"))).bestedingsruimte, true);
+  assert.equal("bestedingsruimte" in (await s.snel(await s.inloggen("buiten@kantoor.nl", "buitenww"))), false);
+});
+
+test("volledig rapport: wie op BESTEDINGSRUIMTE_UIT staat krijgt het ook later niet", async (t) => {
+  const s = await tenant(t, { alle: "1", uit: "buiten@kantoor.nl" });
+  assert.equal("bestedingsruimte" in (await s.volledig(await s.inloggen("buiten@kantoor.nl", "buitenww"))), false);
 });
