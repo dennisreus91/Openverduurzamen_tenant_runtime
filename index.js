@@ -2713,6 +2713,16 @@ export function createTenantApp(config) {
     // report.maatregelKeuze; de rekenregel zelf zit in de report-api
     // (lib/voorkeursmaatregel.js), die dezelfde vlag via het rapportprofiel krijgt.
     maatregelKeuze: config.report?.maatregelKeuze === true,
+    // Mag het formulier de vraag naar financiering via de hypotheek (EBB/EBV) stellen? Dezelfde
+    // beslissing als report.bestedingsruimte in buildBrandPayload(), per ingelogde gebruiker
+    // (kaart qAw3jcp4): de pagina kan de HttpOnly-sessiecookie niet zelf lezen.
+    bestedingsruimte:
+      config.report?.bestedingsruimte === true ||
+      bestedingsruimteAan(readInternalSession(req)?.email || null, {
+        iedereen: bestedingsruimteIedereen,
+        gebruikers: bestedingsruimteGebruikers,
+        uit: bestedingsruimteUit,
+      }),
     product: { name: config.product?.name || "", priceEur: Number(config.payment?.priceEur || 30) },
   }));
 
