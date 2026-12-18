@@ -47,6 +47,7 @@ import { rapportprofiel } from "./lib/rapportprofiel.js";
 import { legPostcodeVast, leesPostcodes, postcodeOverzicht, alsCsv, normaliseerPostcode } from "./lib/postcode_log.js";
 import { telGebeurtenis, leesTelling, maandOverzicht, maandOverzichtCsv, maakDoneWaarnemer } from "./lib/maandtelling.js";
 import { rapportVragenAan, rapportVragen, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen, gesprekInDienstAan } from "./lib/rapport_wensen.js";
+import { uniformeLeadTitel } from "./lib/lead_titel.js";
 import {
   getCurrentMonthUsage,
   incrementInternalQuota,
@@ -4166,6 +4167,15 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
       if (!magMailen && !isPoort) {
         console.log(`[lead] niet gemaild: toestemming geweigerd (bron=${sourcePage || "-"})`);
       }
+      // Eén vorm voor onderwerp en kop, als de tenant dat aanzet (lib/lead_titel.js).
+      const uniformeTitel = uniformeLeadTitel({
+        config,
+        wensen,
+        geenContactGewenst,
+        adviesSoort: mailOverrides ? String(ctxIn.soort || "").trim() || "advies" : "",
+        naam: [firstName, lastName].filter(Boolean).join(" "),
+        email,
+      });
       if (magMailen) await sendLeadEmail({
         firstName,
         lastName,
@@ -4189,6 +4199,7 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
               intro: "De bezoeker koos NEE op een gesprek en NEE op offertes. Alleen voor uw administratie en CRM; neem geen contact op.",
             }
           : {}),
+        ...(uniformeTitel || {}),
       });
 
       // OP DE ZUIL GAAT HET SNELLE RAPPORT NAAR DE BEZOEKER ZELF (feedback WoonWijzerWinkel,
