@@ -44,6 +44,11 @@
  *    zuil. Het uploadvak, het "of" ertussen en de optienummers verdwijnen, en
  *    de intro noemt de upload niet meer. Op de website blijft alles staan.
  *
+ * 8. Een vaste knop "Opnieuw beginnen" (Wouter, 18 december 2026): zodra de bezoeker
+ *    voorbij het adresformulier is, staat rechtsonder een knop die alles wist en de app
+ *    leeg opnieuw opent, zodat de volgende bezoeker niet op de stilte-timer hoeft te
+ *    wachten. De app kan hem ook zelf aanroepen: window.OVKiosk.opnieuwBeginnen().
+ *
  * Voor de app: window.OVKiosk.kanaal() geeft "kiosk" of "website".
  */
 (function () {
@@ -126,7 +131,13 @@
     ".ov-kiosk-venster__terug{min-height:64px;padding:0 28px;font-size:20px;font-weight:700;border:0;border-radius:12px;" +
     "background:#fff;color:#1f2a24;cursor:pointer}" +
     ".ov-kiosk-venster__titel{font-size:18px;opacity:.85}" +
-    ".ov-kiosk-venster iframe{flex:1;width:100%;border:0}";
+    ".ov-kiosk-venster iframe{flex:1;width:100%;border:0}" +
+    ".ov-kiosk-reset{position:fixed;left:18px;bottom:18px;z-index:2147482000;min-height:60px;padding:0 24px;" +
+    "font-size:18px;font-weight:700;border:2px solid #1f2a24;border-radius:999px;background:#fff;color:#1f2a24;" +
+    "box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer;display:none}" +
+    "html.ov-kiosk--bezig .ov-kiosk-reset{display:inline-flex;align-items:center;gap:8px}" +
+    // Ruimte onderaan, zodat de knop nooit een knop van de app afdekt.
+    "html.ov-kiosk--bezig body{padding-bottom:96px}";
 
   function zetStijl() {
     document.documentElement.classList.add("ov-kiosk");
@@ -232,7 +243,8 @@
   );
 
   // ---- 5b. Het snelle rapport per e-mail in plaats van als download --------
-  var MAIL_KNOP = "Stuur dit rapport naar mijn e-mail";
+  // "PDF downloaden klinkt gek in de winkel, liever pdf mailen" (Wouter, 18 december 2026).
+  var MAIL_KNOP = "Rapport mailen (pdf)";
   function hernoemDownloadknop() {
     var knoppen = document.querySelectorAll("[data-action=rapport-downloaden]");
     for (var i = 0; i < knoppen.length; i++) {
@@ -290,6 +302,34 @@
     var d = e && e.data;
     if (venster && d && typeof d === "object" && d.type === "kiosk-navigate") aanraking();
   });
+
+  // ---- 8. De knop "Opnieuw beginnen" ---------------------------------------
+  // Zichtbaar zodra er meer staat dan het lege adresformulier: de woninggegevens, het
+  // doel of het rapport. Op het beginscherm valt er niets te wissen.
+  var BEZIG = ".mid-report,.ovVondst,.wizardBody,.wizardSection,.ovTerugnavigatie";
+  var resetKnop = null;
+  function zetResetKnop() {
+    if (!document.body) return;
+    if (!resetKnop) {
+      resetKnop = document.createElement("button");
+      resetKnop.type = "button";
+      resetKnop.className = "ov-kiosk-reset";
+      resetKnop.setAttribute("data-action", "kiosk-opnieuw");
+      resetKnop.textContent = "\u21BA Opnieuw beginnen";
+      resetKnop.addEventListener("click", function (e) {
+        e.preventDefault();
+        opnieuwBeginnen();
+      });
+      document.body.appendChild(resetKnop);
+    }
+    var bezig = Boolean(document.querySelector(BEZIG));
+    document.documentElement.classList.toggle("ov-kiosk--bezig", bezig);
+  }
+  if (typeof MutationObserver === "function") {
+    new MutationObserver(zetResetKnop).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", zetResetKnop);
+  else zetResetKnop();
 
   window.OVKiosk.sluitVenster = sluitVenster;
   window.OVKiosk.opnieuwBeginnen = opnieuwBeginnen;

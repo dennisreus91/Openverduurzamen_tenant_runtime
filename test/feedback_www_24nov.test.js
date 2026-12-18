@@ -75,6 +75,6 @@ test("de mail van de zuil gaat naar de bezoeker, met de pdf erbij", () => {
 test("de zuil verbergt de downloadknop niet meer, maar maakt er een mailknop van", () => {
   const js = fs.readFileSync(new URL("../assets/kiosk.js", import.meta.url), "utf8");
   assert.doesNotMatch(js, /\[data-action=rapport-downloaden\]\{display:none/);
-  assert.match(js, /Stuur dit rapport naar mijn e-mail/);
+  assert.match(js, /Rapport mailen \(pdf\)/);
   assert.match(js, /openContactModal\("snel_rapport_download"\)/);
 });
