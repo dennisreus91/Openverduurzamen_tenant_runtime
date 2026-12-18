@@ -40,3 +40,10 @@ test("de leadroute legt de vaste titel als laatste over de mail heen", () => {
   assert.match(src, /const uniformeTitel = uniformeLeadTitel\(\{/);
   assert.match(src, /: \{\}\),\s*\.\.\.\(uniformeTitel \|\| \{\}\),\s*\}\);/);
 });
+
+test("de tenant kiest het begin van de titel zelf (WWW: Rapport aangevraagd)", () => {
+  const config = { ...WWW, leadMail: { uniformeTitels: true, titel: "Rapport aangevraagd" } };
+  const t = uniformeLeadTitel({ config, naam: "Aart Koning", geenContactGewenst: true });
+  assert.equal(t.subject, "Rapport aangevraagd — Geen contact gewenst — Aart Koning");
+  assert.equal(t.heading, "Rapport aangevraagd: Geen contact gewenst");
+});
