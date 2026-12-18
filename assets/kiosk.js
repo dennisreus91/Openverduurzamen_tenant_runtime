@@ -132,10 +132,12 @@
     "background:#fff;color:#1f2a24;cursor:pointer}" +
     ".ov-kiosk-venster__titel{font-size:18px;opacity:.85}" +
     ".ov-kiosk-venster iframe{flex:1;width:100%;border:0}" +
-    ".ov-kiosk-reset{position:fixed;right:18px;bottom:18px;z-index:2147482000;min-height:60px;padding:0 24px;" +
+    ".ov-kiosk-reset{position:fixed;left:18px;bottom:18px;z-index:2147482000;min-height:60px;padding:0 24px;" +
     "font-size:18px;font-weight:700;border:2px solid #1f2a24;border-radius:999px;background:#fff;color:#1f2a24;" +
     "box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer;display:none}" +
-    "html.ov-kiosk--bezig .ov-kiosk-reset{display:inline-flex;align-items:center;gap:8px}";
+    "html.ov-kiosk--bezig .ov-kiosk-reset{display:inline-flex;align-items:center;gap:8px}" +
+    // Ruimte onderaan, zodat de knop nooit een knop van de app afdekt.
+    "html.ov-kiosk--bezig body{padding-bottom:96px}";
 
   function zetStijl() {
     document.documentElement.classList.add("ov-kiosk");
