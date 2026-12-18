@@ -771,6 +771,15 @@
         select.appendChild(o);
       });
       if (vorige && Array.from(select.options).some(function (o) { return o.value === vorige; })) select.value = vorige;
+      // HET SCENARIO DAT DE BEZOEKER IN HET RAPPORT KOOS (Wouter, WoonWijzerWinkel,
+      // 18 december 2026). Een pagina die de scenario's aantikbaar maakt, zet
+      // window.__gekozenScenario op het volgnummer van de kaart (0, 1, 2) -- dezelfde
+      // volgorde als scenarioKeuzes() -- en dan staat dat scenario hier al ingevuld.
+      // Een eigen keuze in dit venster gaat voor.
+      else if (!vorige) {
+        const nr = Number(window.__gekozenScenario);
+        if (Number.isInteger(nr) && nr >= 0 && nr < opties.length) select.value = opties[nr];
+      }
     }
 
     /** Zet de vragen aan of uit voor deze bron. Geeft terug of ze in beeld staan. */

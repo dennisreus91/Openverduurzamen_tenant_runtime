@@ -2713,6 +2713,8 @@ export function createTenantApp(config) {
     // report.maatregelKeuze; de rekenregel zelf zit in de report-api
     // (lib/voorkeursmaatregel.js), die dezelfde vlag via het rapportprofiel krijgt.
     maatregelKeuze: config.report?.maatregelKeuze === true,
+    // Street View-foto bij het gevonden adres (/api/straatbeeld), aan met features.straatbeeld.
+    straatbeeld: config.features?.straatbeeld === true,
     // Mag het formulier de vraag naar financiering via de hypotheek (EBB/EBV) stellen? Dezelfde
     // beslissing als report.bestedingsruimte in buildBrandPayload(), per ingelogde gebruiker
     // (kaart qAw3jcp4): de pagina kan de HttpOnly-sessiecookie niet zelf lezen.
@@ -2873,6 +2875,47 @@ export function createTenantApp(config) {
       const lookup = await fetchLookupFromReportApi(address);
       return res.json(lookup);
     } catch (e) { return lookupFout(res, e); }
+  });
+
+  // ── Straatbeeld: "is dit uw woning?" ────────────────────────────────────
+  //
+  // Een Street View-foto van het adres, na postcode en huisnummer (verzoek WoonWijzerWinkel,
+  // 18 december 2026). De report-api haalt hem op (de Google-sleutel staat daar, niet in de
+  // browser) en wij geven alleen de bytes door. Geen Altum: het adrespunt komt van de PDOK
+  // Locatieserver. Aan per tenant met features.straatbeeld; een eigen rem per afzender,
+  // los van de dure routes, want een foto kost Google-tegoed en geen Altum.
+  const STRAATBEELD_PER_UUR = Number(process.env.TENANT_STRAATBEELD_PER_UUR || 60);
+  const straatbeeldGrens = maakSnelheidsgrens({ perVenster: STRAATBEELD_PER_UUR, vensterMs: 60 * 60 * 1000 });
+  app.get("/api/straatbeeld", async (req, res) => {
+    if (config.features?.straatbeeld !== true) return res.status(404).json({ error: "Niet beschikbaar." });
+    const postcode = String(req.query.postcode || "").toUpperCase().replace(/\s+/g, "");
+    const huisnummer = String(req.query.huisnummer || "").trim();
+    const toevoeging = String(req.query.toevoeging || "").trim().slice(0, 10);
+    if (!/^\d{4}[A-Z]{2}$/.test(postcode) || !/^\d{1,5}$/.test(huisnummer)) {
+      return res.status(400).json({ error: "postcode en huisnummer zijn verplicht." });
+    }
+    if (!readInternalSession(req) && !straatbeeldGrens.tel(getClientIp(req) || "onbekend").toegestaan) {
+      return res.status(429).json({ error: "Te veel aanvragen.", code: "te_veel_aanvragen" });
+    }
+    const basis = getReportRenderUrl().replace(/\/api\/full\/render$/i, "");
+    if (!basis) return res.status(404).json({ error: "Niet beschikbaar." });
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), 15000);
+    try {
+      const q = new URLSearchParams({ postcode, huisnummer, toevoeging });
+      const headers = buildReportApiHeaders();
+      delete headers["Content-Type"];
+      const r = await fetch(`${basis}/api/straatbeeld?${q}`, { headers, signal: ac.signal });
+      const type = r.headers.get("content-type") || "";
+      if (!r.ok || !/^image\//.test(type)) return res.status(404).json({ error: "Geen straatbeeld." });
+      res.set("Content-Type", type);
+      res.set("Cache-Control", "private, max-age=3600");
+      return res.send(Buffer.from(await r.arrayBuffer()));
+    } catch (e) {
+      return res.status(404).json({ error: "Geen straatbeeld." });
+    } finally {
+      clearTimeout(t);
+    }
   });
 
   // Mid streaming (SSE). The report-api takes ~30-90s to write the short
