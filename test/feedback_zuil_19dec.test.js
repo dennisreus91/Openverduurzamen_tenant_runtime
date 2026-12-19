@@ -20,19 +20,22 @@ test("stilte: standaard 5 minuten voordat de zuil schoon opnieuw begint", () => 
   assert.match(kiosk, /parseInt\(params\.get\("kioskIdle"\), 10\) \|\| 300\)/);
 });
 
-test("getallen krijgen een keuzelijst met 'zelf typen', vrije velden een toetsenbord op het scherm", () => {
+test("getallen krijgen een keuzelijst; vrije velden het toetsenbord van de zuil zelf (19-12 avond)", () => {
   for (const veld of ["build_year", "floor_area_m2", "solar_panels_count", "aantal_bewoners", "eigen_gas_m3", "eigen_stroom_kwh", "eigen_teruglevering_kwh", "isolatiejaar"]) {
     assert.match(kiosk, new RegExp(`${veld}: function`), veld);
   }
-  assert.match(kiosk, /Of typ zelf een getal/);
-  // Geen systeemtoetsenbord naast het onze.
-  assert.match(kiosk, /el\.setAttribute\("inputmode", "none"\)/);
-  // Het toetsenbord staat in de pagina onder het veld, niet vast onderin het scherm.
-  assert.doesNotMatch(kiosk, /\.ov-kiosk-tb\{[^}]*position:fixed/);
+  // Geen eigen toetsenbord en geen "zelf typen" meer; het systeemtoetsenbord blijft aan.
+  assert.doesNotMatch(kiosk, /Of typ zelf een getal/);
+  assert.doesNotMatch(kiosk, /ov-kiosk-tb/);
+  assert.doesNotMatch(kiosk, /"inputmode", "none"/);
   // Een keuze telt als typen: input en change, zodat de app hem opslaat.
   assert.match(kiosk, /function zetWaarde[\s\S]*?meld\(input, "input"\);\s*meld\(input, "change"\);/);
-  // Het contactvenster (e-mail, telefoon) houdt het toetsenbord, geen keuzelijst.
   assert.match(kiosk, /!\(el\.closest && el\.closest\("\.contactModal"\)\)\) maakKeuzelijst\(el\)/);
+});
+
+test("meegroeiend vak (?groei=1): binnen de iframe scrolt niets, dus geen verspringen", () => {
+  assert.match(kiosk, /params\.get\("groei"\) === "1"\) document\.documentElement\.classList\.add\("ov-kiosk--ingebed"\)/);
+  assert.match(kiosk, /html\.ov-kiosk\.ov-kiosk--ingebed body\{overflow:hidden\}/);
 });
 
 test("de keuzelijsten lopen van een zinnige onder- tot bovengrens", () => {

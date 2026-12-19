@@ -48,12 +48,11 @@
  *    19 december 2026): de bezoeker gaat terug door op een stap in de stappenbalk te
  *    tikken. window.OVKiosk.opnieuwBeginnen() bestaat nog voor de app en de zuil.
  *
- * 9. Geen toetsenbord aan de zuil (Dennis, 19 december 2026). Bij elk getal een
- *    keuzelijst (zo zijn ingevulde waarden ook te controleren), met "Zelf een getal
- *    typen" als uitweg. Postcode, huisnummer, toevoeging, e-mail en andere vrije velden
- *    krijgen een toetsenbord op het scherm, direct onder het veld (geen vast paneel:
- *    op de zuil groeit de iframe mee en scrolt de pagina eromheen, dan staat een vast
- *    paneel buiten beeld). inputmode="none" houdt een toetsenbord van het systeem weg.
+ * 9. Keuzelijsten bij getallen (Dennis, 19 december 2026). Bij elk getal kiest de
+ *    bezoeker uit een lijst; zo zijn ingevulde waarden ook te controleren. Vrije velden
+ *    (postcode, huisnummer, toevoeging, e-mail) openen het toetsenbord van de zuil zelf.
+ *    Een eigen toetsenbord op het scherm en de knop om zelf een getal te typen zijn op 19 december
+ *    (avond) weer weggehaald op verzoek van Dennis.
  *
  * 10. Stilte: na 5 minuten zonder aanraking begint de app schoon opnieuw (was 4).
  *
@@ -142,24 +141,15 @@
     ".ov-kiosk-venster iframe{flex:1;width:100%;border:0}" +
     // 9. Keuzelijst bij een getal en het toetsenbord op het scherm.
     "html.ov-kiosk select.ov-kiosk-keuze{width:100%}" +
-    "html.ov-kiosk .ov-kiosk-typen{display:block;text-align:left;margin-top:6px;padding:6px 0;border:0;background:none;" +
-    "color:inherit;text-decoration:underline;font-size:16px;min-height:0;cursor:pointer}" +
-    ".ov-kiosk-tb{grid-column:1/-1;width:100%;box-sizing:border-box;margin:10px 0 14px;padding:10px;border-radius:14px;" +
-    "background:var(--ov-kiosk-tb-vlak,#eef0f2);display:flex;flex-direction:column;gap:8px;touch-action:manipulation;" +
-    "-webkit-user-select:none;user-select:none}" +
-    ".ov-kiosk-tb__rij{display:flex;gap:8px;justify-content:center}" +
-    "html.ov-kiosk .ov-kiosk-tb__toets{flex:1 1 0;min-width:0;max-width:96px;min-height:64px;padding:0 4px;border:1px solid #cfd4da;" +
-    "border-radius:10px;background:#fff;color:#1f2124;font-size:24px;font-weight:600;font-family:inherit;cursor:pointer}" +
-    "html.ov-kiosk .ov-kiosk-tb__toets:active{background:#dfe3e8}" +
-    "html.ov-kiosk .ov-kiosk-tb__toets--breed{max-width:none;flex:2 1 0;font-size:20px}" +
-    "html.ov-kiosk .ov-kiosk-tb__toets--spatie{max-width:none;flex:5 1 0}" +
-    "html.ov-kiosk .ov-kiosk-tb__toets--klaar{max-width:none;flex:2 1 0;font-size:20px;border-color:transparent;" +
-    "background:var(--ov-kiosk-accent,#1f2a24);color:#fff}" +
-    ".ov-kiosk-tb--cijfers{max-width:420px}" +
-    ".ov-kiosk-tb--cijfers .ov-kiosk-tb__toets{max-width:none}";
+    // Groeit de iframe mee (website en zuil), dan scrolt alleen de pagina eromheen. Kan
+    // de inhoud binnen de iframe toch een paar pixels schuiven (een veld dat focus krijgt),
+    // dan verspringt het scherm bij de volgende hertekening; overflow:hidden voorkomt dat.
+    "html.ov-kiosk.ov-kiosk--ingebed,html.ov-kiosk.ov-kiosk--ingebed body{overflow:hidden}";
 
   function zetStijl() {
     document.documentElement.classList.add("ov-kiosk");
+    // embed.js zet ?groei=1 als het vak meegroeit met de inhoud (sinds 19-12-2026).
+    if (ingebed && params.get("groei") === "1") document.documentElement.classList.add("ov-kiosk--ingebed");
     if (document.getElementById("ov-kiosk-stijl")) return;
     var st = document.createElement("style");
     st.id = "ov-kiosk-stijl";
@@ -359,10 +349,10 @@
     if (venster && d && typeof d === "object" && d.type === "kiosk-navigate") aanraking();
   });
 
-  // ---- 9. Keuzelijsten bij getallen en een toetsenbord op het scherm --------
-  // De zuil heeft geen toetsenbord. Een getal kiest de bezoeker uit een lijst (dat
-  // leest en controleert ook makkelijker); vrije tekst typt hij op het toetsenbord
-  // hieronder. Alles werkt met dezelfde input- en change-gebeurtenissen als typen,
+  // ---- 9. Keuzelijsten bij getallen ------------------------------------------
+  // Een getal kiest de bezoeker uit een lijst (dat leest en controleert ook makkelijker);
+  // vrije tekst gaat met het toetsenbord van de zuil. Alles werkt met dezelfde input- en
+  // change-gebeurtenissen als typen,
   // dus de app hoeft niet te weten dat het van een lijst of van het scherm komt.
   var DIT_JAAR = new Date().getFullYear();
   function reeks(van, tot, stap) {
@@ -447,33 +437,6 @@
     });
     input.parentNode.insertBefore(sel, input);
     input.style.display = "none";
-    if (!input.disabled) {
-      var typen = document.createElement("button");
-      typen.type = "button";
-      typen.className = "ov-kiosk-typen";
-      typen.textContent = "Of typ zelf een getal";
-      typen.addEventListener("click", function () {
-        sel.style.display = "none";
-        typen.style.display = "none";
-        input.style.display = "";
-        input.focus();
-      });
-      sel.parentNode.insertBefore(typen, input.nextSibling);
-    }
-  }
-
-  function getalveld(input) {
-    var t = (input.getAttribute("type") || "text").toLowerCase();
-    var mode = (input.getAttribute("data-kiosk-inputmode") || input.getAttribute("inputmode") || "").toLowerCase();
-    return t === "number" || mode === "numeric" || mode === "decimal" || input.id === "housenumber";
-  }
-
-  function typbaar(el) {
-    if (!el || el.disabled || el.readOnly) return false;
-    if (el.tagName === "TEXTAREA") return true;
-    if (el.tagName !== "INPUT") return false;
-    var t = (el.getAttribute("type") || "text").toLowerCase();
-    return ["text", "email", "tel", "number", "search", "url"].indexOf(t) >= 0;
   }
 
   // Elk invoerveld dat de app (opnieuw) tekent: getallen met een lijst, en geen
@@ -483,218 +446,13 @@
     for (var i = 0; i < velden.length; i += 1) {
       var el = velden[i];
       if (el.hasAttribute("data-kiosk-klaar")) continue;
-      if (el.closest && el.closest(".ov-kiosk-tb")) continue;
       var t = (el.getAttribute("type") || "text").toLowerCase();
       if (el.tagName === "INPUT" && ["text", "email", "tel", "number", "search", "url"].indexOf(t) < 0) continue;
       el.setAttribute("data-kiosk-klaar", "1");
-      if (el.hasAttribute("inputmode")) el.setAttribute("data-kiosk-inputmode", el.getAttribute("inputmode"));
-      el.setAttribute("inputmode", "none");
       el.setAttribute("autocomplete", "off");
       if (t === "number" && !(el.closest && el.closest(".contactModal"))) maakKeuzelijst(el);
     }
   }
-
-  var tb = null;
-  var tbVeld = null;
-  var hoofdletters = false;
-
-  function sluitToetsenbord() {
-    if (tb && tb.parentNode) tb.parentNode.removeChild(tb);
-    if (tbVeld) meld(tbVeld, "change");
-    tb = null;
-    tbVeld = null;
-  }
-
-  function typ(tekst) {
-    var el = tbVeld;
-    if (!el) return;
-    if (el.getAttribute("type") === "number") {
-      el.value = String(el.value || "") + tekst;
-    } else if (typeof el.setRangeText === "function" && el.selectionStart != null) {
-      el.setRangeText(tekst, el.selectionStart, el.selectionEnd, "end");
-    } else {
-      el.value = String(el.value || "") + tekst;
-    }
-    if (el.id === "postalcode") el.value = el.value.toUpperCase().replace(/\s+/g, "");
-    var max = Number(el.getAttribute("maxlength"));
-    if (max > 0 && el.value.length > max) el.value = el.value.slice(0, max);
-    meld(el, "input");
-  }
-
-  function wis() {
-    var el = tbVeld;
-    if (!el) return;
-    var v = String(el.value || "");
-    if (el.getAttribute("type") !== "number" && typeof el.setRangeText === "function" && el.selectionStart != null) {
-      var a = el.selectionStart, b = el.selectionEnd;
-      if (a !== b) el.setRangeText("", a, b, "end");
-      else if (a > 0) el.setRangeText("", a - 1, a, "end");
-    } else {
-      el.value = v.slice(0, -1);
-    }
-    meld(el, "input");
-  }
-
-  function volgendVeld(el) {
-    var vorm = (el.closest && el.closest(".intakeForm,.contactModal__dialog,form,.wizardGrid")) || document;
-    var lijst = Array.prototype.filter.call(vorm.querySelectorAll("input,textarea"), function (x) {
-      return typbaar(x) && x.style.display !== "none" && x.offsetParent !== null;
-    });
-    var i = lijst.indexOf(el);
-    return i >= 0 && i < lijst.length - 1 ? lijst[i + 1] : null;
-  }
-
-  function toets(label, actie, extra) {
-    var b = document.createElement("button");
-    b.type = "button";
-    b.className = "ov-kiosk-tb__toets" + (extra ? " " + extra : "");
-    b.textContent = label;
-    b.addEventListener("click", function (e) {
-      e.preventDefault();
-      actie();
-    });
-    return b;
-  }
-
-  function rij(toetsen) {
-    var r = document.createElement("div");
-    r.className = "ov-kiosk-tb__rij";
-    for (var i = 0; i < toetsen.length; i += 1) r.appendChild(toetsen[i]);
-    return r;
-  }
-
-  function lettertoetsen(tekens) {
-    return tekens.split("").map(function (c) {
-      var teken = hoofdletters ? c.toUpperCase() : c;
-      return toets(teken, function () { typ(teken); });
-    });
-  }
-
-  function slotToets(el) {
-    var volgende = volgendVeld(el);
-    return toets(volgende ? "Volgende" : "Klaar", function () {
-      if (volgende) {
-        volgende.focus();
-        return;
-      }
-      var veld = tbVeld;
-      sluitToetsenbord();
-      if (veld) {
-        veld.blur();
-        // Het adres: "Klaar" op het laatste veld is hetzelfde als Enter.
-        if (veld.id === "houseaddition" || veld.id === "housenumber" || veld.id === "postalcode") {
-          try {
-            veld.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-          } catch (_) {}
-        }
-      }
-    }, "ov-kiosk-tb__toets--klaar");
-  }
-
-  function tekenToetsen(el) {
-    tb.innerHTML = "";
-    var t = (el.getAttribute("type") || "text").toLowerCase();
-    if (getalveld(el)) {
-      tb.className = "ov-kiosk-tb ov-kiosk-tb--cijfers";
-      tb.appendChild(rij(lettertoetsen("123")));
-      tb.appendChild(rij(lettertoetsen("456")));
-      tb.appendChild(rij(lettertoetsen("789")));
-      tb.appendChild(rij([toets("\u232B", wis, "ov-kiosk-tb__toets--breed"), toets("0", function () { typ("0"); }), slotToets(el)]));
-      return;
-    }
-    tb.className = "ov-kiosk-tb";
-    var postcode = el.id === "postalcode" || el.id === "houseaddition";
-    var mail = t === "email";
-    if (postcode) hoofdletters = true;
-    tb.appendChild(rij(lettertoetsen("1234567890")));
-    tb.appendChild(rij(lettertoetsen("qwertyuiop")));
-    tb.appendChild(rij(lettertoetsen("asdfghjkl")));
-    var onder = lettertoetsen("zxcvbnm");
-    if (!postcode) {
-      onder.unshift(toets(hoofdletters ? "\u21E7 ABC" : "\u21E7 abc", function () {
-        hoofdletters = !hoofdletters;
-        tekenToetsen(el);
-      }, "ov-kiosk-tb__toets--breed"));
-    }
-    onder.push(toets("\u232B", wis, "ov-kiosk-tb__toets--breed"));
-    tb.appendChild(rij(onder));
-    var laatste = [];
-    if (mail) {
-      laatste.push(toets("@", function () { typ("@"); }));
-      laatste.push(toets(".", function () { typ("."); }));
-      laatste.push(toets("-", function () { typ("-"); }));
-      laatste.push(toets("_", function () { typ("_"); }));
-      laatste.push(toets(".nl", function () { typ(".nl"); }, "ov-kiosk-tb__toets--breed"));
-      laatste.push(toets(".com", function () { typ(".com"); }, "ov-kiosk-tb__toets--breed"));
-    } else if (!postcode) {
-      laatste.push(toets("-", function () { typ("-"); }));
-      laatste.push(toets("spatie", function () { typ(" "); }, "ov-kiosk-tb__toets--spatie"));
-      laatste.push(toets(".", function () { typ("."); }));
-      laatste.push(toets(",", function () { typ(","); }));
-    }
-    laatste.push(slotToets(el));
-    tb.appendChild(rij(laatste));
-  }
-
-  // Onder het veld, en bij een veld in een rooster (adres: postcode, huisnummer en
-  // toevoeging naast elkaar) onder het hele rooster, zodat er niets verspringt.
-  function plekVoor(el) {
-    var houder = (el.closest && el.closest(".intakeField,.wizardField,.contactModal__field,label")) || el;
-    var ouder = houder.parentNode;
-    if (ouder && ouder.nodeType === 1) {
-      var weergave = window.getComputedStyle ? getComputedStyle(ouder).display : "";
-      if (/grid|flex/.test(weergave) && ouder.children.length > 1 && ouder !== document.body) return ouder;
-    }
-    return houder;
-  }
-
-  function inBeeld(el) {
-    if (!tb) return;
-    if (!ingebed) {
-      try {
-        tb.scrollIntoView({ block: "nearest" });
-      } catch (_) {}
-      return;
-    }
-    // Ingebed NIET zelf scrollen: zolang de iframe nog niet langer is gemaakt, zou de
-    // browser de inhoud binnen de iframe verschuiven (de kop valt dan weg).
-    // Groeit de iframe mee, dan scrolt de pagina eromheen: vraag haar het veld en het
-    // toetsenbord samen in beeld te zetten.
-    var r1 = el.getBoundingClientRect();
-    var r2 = tb.getBoundingClientRect();
-    naarOuder({ type: "ov-in-beeld", top: Math.round(r1.top + window.pageYOffset), bottom: Math.round(r2.bottom + window.pageYOffset) });
-  }
-
-  function openToetsenbord(el) {
-    if (tbVeld === el && tb && tb.isConnected !== false) return;
-    if (tb && tb.parentNode) tb.parentNode.removeChild(tb);
-    tbVeld = el;
-    hoofdletters = false;
-    tb = document.createElement("div");
-    tb.setAttribute("role", "group");
-    tb.setAttribute("aria-label", "Toetsenbord");
-    // Een tik op een toets haalt de focus niet uit het veld.
-    tb.addEventListener("pointerdown", function (e) { e.preventDefault(); });
-    tb.addEventListener("mousedown", function (e) { e.preventDefault(); });
-    tekenToetsen(el);
-    var plek = plekVoor(el);
-    if (plek.parentNode) plek.parentNode.insertBefore(tb, plek.nextSibling);
-    setTimeout(function () { inBeeld(el); }, 250);
-  }
-
-  document.addEventListener("focusin", function (e) {
-    var el = e.target;
-    if (typbaar(el)) openToetsenbord(el);
-  }, true);
-  // Tikt de bezoeker ergens anders (niet op het toetsenbord of een veld), dan gaat het
-  // toetsenbord dicht.
-  document.addEventListener("pointerdown", function (e) {
-    if (!tb) return;
-    var doel = e.target;
-    if (doel && doel.closest && doel.closest(".ov-kiosk-tb")) return;
-    if (typbaar(doel)) return;
-    sluitToetsenbord();
-  }, true);
 
   var gepland = false;
   function plan() {
@@ -703,8 +461,6 @@
     setTimeout(function () {
       gepland = false;
       bewerkVelden();
-      // Heeft de app het veld onder het toetsenbord weggetekend, dan het toetsenbord ook.
-      if (tbVeld && !document.documentElement.contains(tbVeld)) sluitToetsenbord();
     }, 30);
   }
   if (typeof MutationObserver === "function") {
@@ -713,7 +469,6 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bewerkVelden);
   else bewerkVelden();
 
-  window.OVKiosk.sluitToetsenbord = sluitToetsenbord;
 
   window.OVKiosk.sluitVenster = sluitVenster;
   window.OVKiosk.opnieuwBeginnen = opnieuwBeginnen;
