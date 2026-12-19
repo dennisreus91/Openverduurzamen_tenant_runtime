@@ -76,7 +76,8 @@ test("de regel die de test bewaakt bestaat ook echt", () => {
 });
 
 test("het bestelvenster noemt de adviespartner niet bij naam", () => {
-  const aankondiging = MODAL.slice(MODAL.indexOf("Het volledige rapport gaat per e-mail"));
+  // Sinds 19 december 2026 begint de zin met de lijst MEERWAARDE_VOLLEDIG (wat het volledige rapport toevoegt).
+  const aankondiging = MODAL.slice(MODAL.indexOf("? MEERWAARDE_VOLLEDIG + \"Met het vinkje"));
   // De regel afbakenen op het REGELEINDE, niet op een aanhalingsteken gevolgd door een
   // LF. Die tweede vorm werkte tot 28 oktober 2026 en viel toen om: een bewerking zette
   // het bestand in de werkmap op CRLF (git bewaart LF), de zoekopdracht vond niets meer,

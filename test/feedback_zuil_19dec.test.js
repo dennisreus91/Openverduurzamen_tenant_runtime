@@ -79,3 +79,11 @@ test("maatregelkeuze: geen 'Kiest u niets'-zin meer, er staat altijd een keuze a
   assert.doesNotMatch(html, /Kiest u niets/);
   assert.match(html, /afgestemd op uw woning\./);
 });
+
+test("volledig rapport aanvragen: het venster zegt wat het volledige rapport toevoegt", () => {
+  const modal = fs.readFileSync(new URL("../assets/contact_modal.js", import.meta.url), "utf8");
+  assert.match(modal, /var MEERWAARDE_VOLLEDIG =/);
+  assert.match(modal, /wat elke maatregel apart kost en oplevert/);
+  // Beide wegen naar het volledige rapport (met en zonder rapportvragen) tonen de lijst.
+  assert.equal((modal.match(/\? MEERWAARDE_VOLLEDIG \+/g) || []).length, 2);
+});

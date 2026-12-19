@@ -17,6 +17,22 @@
  * eigen kopie meer heeft; heeft hij er wel een, dan wint die nog steeds.
  */
 (function () {
+  // WAT HET VOLLEDIGE RAPPORT TOEVOEGT (Dennis, 19 december 2026): wie op "Volledig rapport
+  // aanvragen" klikt, ziet in het venster wat hij krijgt bovenop het snelle rapport. De
+  // onderdelen zijn de hoofdstukken van het volledige rapport (full_report_normalizer.js in
+  // de report-api): losse maatregelen, faseroute, warmtepomp en zonnepanelen, subsidies per
+  // maatregel met de aanvraag, financiering en woningwaarde.
+  var MEERWAARDE_VOLLEDIG =
+    "Het snelle rapport laat drie scenario&rsquo;s in &eacute;&eacute;n oogopslag zien. Het volledige rapport " +
+    "(circa 20&ndash;25 pagina&rsquo;s, per e-mail) werkt uw woning verder uit:" +
+    '<ul class="ovMeerwaarde" style="margin:8px 0 10px;padding-left:20px;line-height:1.5">' +
+    "<li>wat elke maatregel apart kost en oplevert</li>" +
+    "<li>een stappenplan per fase, in de goede volgorde</li>" +
+    "<li>de warmtepomp en de zonnepanelen voor uw woning uitgewerkt</li>" +
+    "<li>de subsidies per maatregel, en hoe en wanneer u ze aanvraagt</li>" +
+    "<li>financiering, maandlasten en het effect op uw woningwaarde</li>" +
+    "</ul>";
+
   const ENDPOINT = "/api/lead";
   const MAX_MESSAGE = 2000;
 
@@ -506,7 +522,7 @@
         leadEl.innerHTML = metVragen && downloadModus
           ? "Vul uw gegevens in en laat ons weten wat u wilt, dan begint de download direct. " + (contactZin || "Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u hieronder kiest voor een gesprek of voor offertes.")
           : metVragen
-          ? "U krijgt het volledige rapport per e-mail: de passende maatregelen, de volgorde, de kosten, de subsidies en wat het met uw woningwaarde doet. Laat hieronder ook weten wat u wilt. " + (contactZin || "Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u kiest voor een gesprek of voor offertes.")
+          ? MEERWAARDE_VOLLEDIG + "Laat hieronder ook weten wat u wilt. " + (contactZin || "Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u kiest voor een gesprek of voor offertes.")
           : downloadModus
           ? "De download begint zo. Wilt u dat " + partner + " dit rapport met u doorneemt? Zet dan het vinkje hieronder. Zonder vinkje krijgt u het rapport net zo goed en gaan uw gegevens niet naar hen toe."
           : poortModus
@@ -522,7 +538,7 @@
             // opvolgpartner leidt daarvan af. Hij staat wel in de
             // toestemmingstekst bij het vinkje zelf, en daar hoort hij ook:
             // instemming met doorgifte vraagt dat je weet aan wie.
-            ? "Het volledige rapport gaat per e-mail naar u toe: de passende maatregelen, de volgorde, de kosten, de subsidies en wat het met uw woningwaarde doet. Met het vinkje hieronder mag een specialist van onze verduurzamingspartner het rapport met u doornemen."
+            ? MEERWAARDE_VOLLEDIG + "Met het vinkje hieronder mag een specialist van onze verduurzamingspartner het rapport met u doornemen."
             : origineel.lead;
       }
       if (successBox) {
