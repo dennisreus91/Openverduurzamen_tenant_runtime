@@ -229,15 +229,11 @@
       "<strong>gas in m³</strong>, <strong>stroom in kWh</strong> en, als u zonnepanelen hebt, " +
       "<strong>teruglevering in kWh</strong>. Hebt u geen gasaansluiting, vul dan 0 in bij gas." +
       "</p>" +
+      // OP DE ZUIL GEEN LINKS NAAR DE LEVERANCIERS (Dennis, 19 december 2026): inloggen
+      // bij een energieleverancier kan en hoort niet op een scherm in de winkel. Een
+      // eigen zin over waar het verbruik staat is ook weg: de alinea hierboven zegt het al.
       (zuil
-        ? // OP DE ZUIL GEEN LINKS NAAR DE LEVERANCIERS (Dennis, 19 december 2026): inloggen
-          // bij een energieleverancier kan en hoort niet op een scherm in de winkel.
-          '<p class="wizardHelp" data-verbruik-zuil>' +
-          "Uw verbruik vindt u bij uw energieleverancier: op uw jaarafrekening of in de app of " +
-          "het online account van uw leverancier. Zoek daar naar &lsquo;jaarverbruik&rsquo; of " +
-          "&lsquo;verbruiksoverzicht&rsquo; en vul de getallen hierboven in. Hebt u ze nu niet bij de " +
-          "hand, kies dan de schatting." +
-          "</p>"
+        ? ""
         : '<ul class="energierekeningLinks" style="columns:2;column-gap:24px;margin:8px 0;padding-left:18px;font-size:14px;line-height:1.9">' +
           lijst +
           "</ul>" +
