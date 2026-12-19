@@ -118,8 +118,9 @@
       "</div>" +
       '<p class="wizardSectionHelp">' +
       "Komt u voor bepaalde maatregelen, zoals een warmtepomp of zonnepanelen? Dan rekenen wij " +
-      "alleen scenario's met die maatregelen door, afgestemd op uw woning. Kiest u niets, dan krijgt u " +
-      "ons volledige advies." +
+      // "Kiest u niets, dan krijgt u ons volledige advies" is weg (Dennis, 19 december
+      // 2026): "Nee, laat mij alle mogelijkheden zien" staat standaard aan.
+      "alleen scenario's met die maatregelen door, afgestemd op uw woning." +
       "</p>" +
       '<div class="wizardGrid"><div class="wizardField wizardFieldFull">' +
       radio("maatregel_behoefte", "ja", "Ja, ik heb interesse in specifieke maatregelen", "", behoefte === "ja") +

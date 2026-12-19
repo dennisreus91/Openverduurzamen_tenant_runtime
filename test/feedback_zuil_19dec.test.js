@@ -59,7 +59,10 @@ test("venster met de maatregelpagina komt in beeld bij een meegroeiende iframe",
 test("energierekening op de zuil: geen links naar inlogpagina's, wel waar je het verbruik vindt", () => {
   const zuil = laad("energierekening.js", { OVKiosk: { actief: true } }).OVEnergierekening.blokHtml({ waarden: { verbruik_bron: "eigen" } });
   assert.doesNotMatch(zuil, /<a href=/);
-  assert.match(zuil, /Uw verbruik vindt u bij uw energieleverancier/);
+  assert.match(zuil, /Op uw jaarafrekening of in de app van uw energieleverancier/);
+  // De dubbele zin eronder is weg (Dennis, 19 december 2026, ronde 3).
+  assert.doesNotMatch(zuil, /Uw verbruik vindt u bij uw energieleverancier/);
+  assert.doesNotMatch(zuil, /energierekeningLinks/);
   const site = laad("energierekening.js").OVEnergierekening.blokHtml({ waarden: { verbruik_bron: "eigen" } });
   assert.match(site, /<a href="https:\/\/www\.eneco\.nl/);
   assert.doesNotMatch(site, /data-verbruik-zuil/);
@@ -69,4 +72,10 @@ test("maatregelkeuze: 'Nee, laat mij alle mogelijkheden zien' staat standaard aa
   const html = laad("maatregelkeuze.js").OVMaatregelkeuze.blokHtml({ waarden: {} });
   assert.match(html, /data-field="maatregel_behoefte" value="nee" checked/);
   assert.doesNotMatch(html, /value="ja" checked/);
+});
+
+test("maatregelkeuze: geen 'Kiest u niets'-zin meer, er staat altijd een keuze aan", () => {
+  const html = laad("maatregelkeuze.js").OVMaatregelkeuze.blokHtml({ waarden: {} });
+  assert.doesNotMatch(html, /Kiest u niets/);
+  assert.match(html, /afgestemd op uw woning\./);
 });
