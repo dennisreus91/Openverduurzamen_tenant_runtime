@@ -8,11 +8,11 @@ import fs from "node:fs";
 const kiosk = fs.readFileSync(new URL("../assets/kiosk.js", import.meta.url), "utf8");
 const modal = fs.readFileSync(new URL("../assets/contact_modal.js", import.meta.url), "utf8");
 
-test("zuil: knop Opnieuw beginnen, linksonder, alleen voorbij het adresformulier", () => {
-  assert.match(kiosk, /Opnieuw beginnen/);
-  assert.match(kiosk, /\.ov-kiosk-reset\{position:fixed;left:18px;bottom:18px;/);
-  assert.match(kiosk, /html\.ov-kiosk--bezig \.ov-kiosk-reset\{display:inline-flex/);
-  assert.match(kiosk, /resetKnop\.addEventListener\("click"[\s\S]*?opnieuwBeginnen\(\)/);
+// De knop is op 19 december 2026 weer weggehaald (Dennis): terug gaat via de stappenbalk.
+test("zuil: geen knop Opnieuw beginnen meer, de functie voor de app blijft", () => {
+  assert.doesNotMatch(kiosk, /ov-kiosk-reset/);
+  assert.doesNotMatch(kiosk, /resetKnop/);
+  assert.match(kiosk, /window\.OVKiosk\.opnieuwBeginnen = opnieuwBeginnen;/);
 });
 
 test("contactvenster: window.__gekozenScenario vult de scenariokeuze voor, eigen keuze gaat voor", () => {

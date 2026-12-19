@@ -181,6 +181,8 @@
     var d = o.waarden || {};
     var uit = Boolean(o.alleenLezen);
     var eigenGekozen = d.verbruik_bron === "eigen";
+    // De zuil in de winkel (assets/kiosk.js zet window.OVKiosk), of expliciet meegegeven.
+    var zuil = o.zuil === true || (o.zuil !== false && Boolean(window.OVKiosk && window.OVKiosk.actief));
 
     var lijst = LEVERANCIERS.map(function (l) {
       return (
@@ -227,14 +229,23 @@
       "<strong>gas in m³</strong>, <strong>stroom in kWh</strong> en, als u zonnepanelen hebt, " +
       "<strong>teruglevering in kWh</strong>. Hebt u geen gasaansluiting, vul dan 0 in bij gas." +
       "</p>" +
-      '<ul class="energierekeningLinks" style="columns:2;column-gap:24px;margin:8px 0;padding-left:18px;font-size:14px;line-height:1.9">' +
-      lijst +
-      "</ul>" +
-      '<p class="wizardHelp">' +
-      "Staat uw leverancier er niet bij? Zoek in uw eigen account op &lsquo;jaarverbruik&rsquo;, " +
-      "&lsquo;jaarafrekening&rsquo; of &lsquo;verbruiksoverzicht&rsquo;. " +
-      "U logt in op de site van uw leverancier, nooit bij ons." +
-      "</p>" +
+      (zuil
+        ? // OP DE ZUIL GEEN LINKS NAAR DE LEVERANCIERS (Dennis, 19 december 2026): inloggen
+          // bij een energieleverancier kan en hoort niet op een scherm in de winkel.
+          '<p class="wizardHelp" data-verbruik-zuil>' +
+          "Uw verbruik vindt u bij uw energieleverancier: op uw jaarafrekening of in de app of " +
+          "het online account van uw leverancier. Zoek daar naar &lsquo;jaarverbruik&rsquo; of " +
+          "&lsquo;verbruiksoverzicht&rsquo; en vul de getallen hierboven in. Hebt u ze nu niet bij de " +
+          "hand, kies dan de schatting." +
+          "</p>"
+        : '<ul class="energierekeningLinks" style="columns:2;column-gap:24px;margin:8px 0;padding-left:18px;font-size:14px;line-height:1.9">' +
+          lijst +
+          "</ul>" +
+          '<p class="wizardHelp">' +
+          "Staat uw leverancier er niet bij? Zoek in uw eigen account op &lsquo;jaarverbruik&rsquo;, " +
+          "&lsquo;jaarafrekening&rsquo; of &lsquo;verbruiksoverzicht&rsquo;. " +
+          "U logt in op de site van uw leverancier, nooit bij ons." +
+          "</p>") +
       "</details>" +
       "</div>" +
       "</section>"
