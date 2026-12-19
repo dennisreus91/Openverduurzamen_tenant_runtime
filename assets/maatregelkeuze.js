@@ -100,7 +100,10 @@
   function blokHtml(opties) {
     var d = (opties && opties.waarden) || {};
     var gekozen = lijst(d.voorkeursmaatregel);
-    var behoefte = d.maatregel_behoefte === "ja" || gekozen.length ? "ja" : d.maatregel_behoefte === "nee" ? "nee" : "";
+    // "Nee, laat mij alle mogelijkheden zien" staat standaard aan (Dennis, 19 december
+    // 2026): zonder keuze rekenen we toch al alle mogelijkheden door, en zo ziet de
+    // bezoeker dat ook.
+    var behoefte = d.maatregel_behoefte === "ja" || gekozen.length ? "ja" : "nee";
     var waarde = gekozen.length ? gekozen.join(",") : d.voorkeursmaatregel === "geen" ? "geen" : "";
 
     var opsomming = KEUZES.map(function (k) {
