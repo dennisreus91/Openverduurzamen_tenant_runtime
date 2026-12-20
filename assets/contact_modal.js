@@ -318,7 +318,10 @@
     function zetContactVelden() {
       const vragen = Boolean(vragenBlok && vragenBlok.style.display !== "none");
       const bekend = Boolean($(modal, ".contactModal__grid") && $(modal, ".contactModal__grid").style.display === "none");
-      const kort = vragen && !bekend;
+      // Ook als de gegevens al bekend zijn (velden dicht): met de vragen in beeld zijn naam
+      // en telefoon niet verplicht. Anders blokkeerde een leeg, verborgen naamveld het
+      // versturen stil, bijvoorbeeld bij "Offertes aanvragen" na "Kies dit scenario" (20-12-2026).
+      const kort = vragen;
       const voor = form?.elements?.firstName;
       const achter = form?.elements?.lastName;
       const tel = form?.elements?.phone;
@@ -346,7 +349,9 @@
         const nodig = !kort || expertJa;
         tel.required = nodig;
         const rij = rijVan(tel);
+        // Bekend maar zonder telefoonnummer, terwijl het nu nodig is: dan het veld tonen.
         if (rij && !bekend) rij.style.display = nodig || offertesJa ? "" : "none";
+        else if (rij) rij.style.display = nodig && !tel.value ? "" : "none";
         if (kort && expertJa) zetLabel("phone", 'Telefoonnummer <span class="contactModal__req" aria-hidden="true">*</span> <span class="contactModal__hint">(voor het gesprek met de expert)</span>');
         else if (kort && offertesJa) zetLabel("phone", 'Telefoonnummer <span class="contactModal__hint">(optioneel, voor de offertes)</span>');
         else zetLabel("phone", null);
