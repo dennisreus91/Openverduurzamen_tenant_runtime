@@ -4152,6 +4152,9 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
         "mid_report_full_cta",
         "volledig_rapport",
         "advies_partner",
+        // "Kies dit scenario" en "Offertes aanvragen" (feedback Dennis, 20 december 2026).
+        "scenario_keuze",
+        "offerte_aanvraag",
       ]);
       const vraagtToestemming = TOESTEMMINGSBRONNEN.has(sourcePage) || ctxIn.productType === "advies_aanvraag";
       // MET DE RAPPORTVRAGEN AAN GAAT ER ALTIJD EEN MAIL (besluit Dennis, 20 november 2026).
@@ -4196,7 +4199,7 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
           ? {
               subject: `Rapport ${sourcePage === "snel_rapport_download" ? "gedownload" : "aangevraagd"}, geen contact gewenst — ${[firstName, lastName].filter(Boolean).join(" ") || email}`,
               heading: "Rapport zonder contactverzoek",
-              intro: "De bezoeker koos NEE op een gesprek en NEE op offertes. Alleen voor uw administratie en CRM; neem geen contact op.",
+              intro: "De bezoeker vroeg niet om contact (geen gesprek en geen offertes). Alleen voor uw administratie en CRM; neem geen contact op.",
             }
           : {}),
         ...(uniformeTitel || {}),

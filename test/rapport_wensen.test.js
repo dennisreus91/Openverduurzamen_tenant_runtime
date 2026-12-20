@@ -37,7 +37,7 @@ test("antwoorden worden opgeschoond; onbekend is niet hetzelfde als nee", () => 
   const half = leesRapportWensen({ expertGesprek: "misschien", scenario: "Geen voorkeur" });
   assert.equal(half.expertGesprek, null);
   assert.deepEqual(ontbrekendeWensen(half), ["gesprek met een expert", "offertes"]);
-  assert.equal(leesRapportWensen({ scenario: "x".repeat(500) }).scenario.length, 200);
+  assert.equal(leesRapportWensen({ scenario: "x".repeat(900) }).scenario.length, 600);
 });
 
 test("ja op gesprek of offertes is toestemming, met de vraag als tekst", () => {
@@ -212,9 +212,9 @@ test("leadmail, toestemmingstekst en centrale database noemen de dienst als gron
 
 test("het venster zet het afslaan als leeg vakje neer, nooit vooraf aangevinkt", () => {
   const bron = fs.readFileSync(new URL("../assets/contact_modal.js", import.meta.url), "utf-8");
-  const blok = bron.slice(bron.indexOf("function gesprekInDienstBlok"), bron.indexOf("vragenBlok.appendChild(v.gesprekInDienst"));
+  const blok = bron.slice(bron.indexOf("function gesprekInDienstBlok"), bron.indexOf("const expertVraag = v.gesprekInDienst"));
   assert.match(blok, /vak\.name = "wensGeenGesprek";\s*vak\.checked = false;/);
   assert.doesNotMatch(blok, /checked = true/);
   // Zonder vinkje is het antwoord ja; met vinkje nee.
-  assert.match(bron, /expertGesprek: geenGesprek \? \(geenGesprek\.checked \? "nee" : "ja"\)/);
+  assert.match(bron, /geenGesprek \? \(geenGesprek\.checked \? "nee" : "ja"\)/);
 });

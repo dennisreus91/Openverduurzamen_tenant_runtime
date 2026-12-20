@@ -69,7 +69,7 @@ test("de mail van de zuil gaat naar de bezoeker, met de pdf erbij", () => {
   assert.match(m.subject, /snelle verduurzamingsinzicht – Dorpsstraat 1/);
   assert.equal(m.attachments[0].filename, "snel_verduurzamingsinzicht_x.pdf");
   assert.match(m.html, /startpunt/);
-  assert.match(m.html, /expert van WoonWijzerWinkel/);
+  assert.match(m.html, /vrijblijvend adviesgesprek kunt u terecht bij WoonWijzerWinkel/);
 });
 
 test("de zuil verbergt de downloadknop niet meer, maar maakt er een mailknop van", () => {
