@@ -61,3 +61,8 @@ test("klantmail snel rapport noemt vragen, offertes en een vrijblijvend adviesge
   const m = bouwSnelRapportMail({ to: "a@b.nl", pdfBuffer: Buffer.from("x"), filename: "x.pdf", config: { brand: { name: "WoonWijzerWinkel" } }, addressLine: "Straat 1" });
   assert.match(m.html, /Voor vragen, offertes en een vrijblijvend adviesgesprek kunt u terecht bij WoonWijzerWinkel/);
 });
+
+test("bekende gegevens: verborgen naam- en telefoonveld blokkeren het versturen niet", () => {
+  assert.match(modal, /const kort = vragen;/);
+  assert.match(modal, /else if \(rij\) rij\.style\.display = nodig && !tel\.value \? "" : "none";/);
+});
