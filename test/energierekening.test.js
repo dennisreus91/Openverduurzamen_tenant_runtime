@@ -38,7 +38,7 @@ function laad() {
 // Sinds 10 november 2026 staat de KEUZE vooraan: een schatting of het eigen
 // verbruik. Hij hoort in deze lijst omdat hij langs dezelfde witte lijsten
 // loopt als de andere vier -- confirmed_data, de report-api, de ladder.
-const VERWACHTE_VELDEN = ["verbruik_bron", "aantal_bewoners", "eigen_gas_m3", "eigen_stroom_kwh", "eigen_teruglevering_kwh"];
+const VERWACHTE_VELDEN = ["verbruik_bron", "aantal_bewoners", "eigen_gas_m3", "eigen_stroom_kwh", "eigen_teruglevering_kwh", "verbruik_nagekeken"];
 // De vier getalvelden; `verbruik_bron` is een radiogroep en telt apart.
 const GETALVELDEN = ["aantal_bewoners", "eigen_gas_m3", "eigen_stroom_kwh", "eigen_teruglevering_kwh"];
 

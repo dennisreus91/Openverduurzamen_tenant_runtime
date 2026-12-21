@@ -349,11 +349,13 @@
         const nodig = !kort || expertJa;
         tel.required = nodig;
         const rij = rijVan(tel);
-        // Bekend maar zonder telefoonnummer, terwijl het nu nodig is: dan het veld tonen.
-        if (rij && !bekend) rij.style.display = nodig || offertesJa ? "" : "none";
-        else if (rij) rij.style.display = nodig && !tel.value ? "" : "none";
+        // HET TELEFOONNUMMER STAAT ALTIJD IN BEELD, OPTIONEEL (Dennis, 21 december 2026), met
+        // erbij waarvoor wij bellen: offertes of advies. Zijn de gegevens al bekend, dan alleen
+        // als er nog geen nummer is.
+        void offertesJa;
+        if (rij) rij.style.display = !bekend || !tel.value ? "" : "none";
         if (kort && expertJa) zetLabel("phone", 'Telefoonnummer <span class="contactModal__req" aria-hidden="true">*</span> <span class="contactModal__hint">(voor het gesprek met de expert)</span>');
-        else if (kort && offertesJa) zetLabel("phone", 'Telefoonnummer <span class="contactModal__hint">(optioneel, voor de offertes)</span>');
+        else if (kort) zetLabel("phone", 'Telefoonnummer <span class="contactModal__hint">(optioneel, voor offertes of advies)</span>');
         else zetLabel("phone", null);
       }
       notifyHeightChange();
@@ -517,8 +519,8 @@
       const zuil = downloadModus && window.OVKiosk && typeof window.OVKiosk.kanaal === "function" && window.OVKiosk.kanaal() === "kiosk";
       if (zuil) {
         if (titleEl) titleEl.textContent = "Rapport naar uw e-mail";
-        if (leadEl) leadEl.innerHTML = "Vul uw e-mailadres in, dan sturen wij het snelle rapport direct als pdf naar u toe." +
-          (metVragen ? " Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u hieronder kiest voor offertes." : "");
+        // Zonder de zin over doorgifte en contact (Dennis, 21 december 2026).
+        if (leadEl) leadEl.innerHTML = "Vul uw e-mailadres in, dan sturen wij het snelle rapport direct als pdf naar u toe.";
         if (successBox) successBox.textContent = "Dank u wel. Het rapport is onderweg naar uw e-mailadres.";
         if (submitBtn) submitBtn.textContent = "Rapport versturen";
         return;
@@ -528,7 +530,7 @@
         if (titleEl) titleEl.textContent = scenarioModus ? "Uw gekozen scenario" : "Offertes aanvragen";
         if (leadEl) leadEl.innerHTML = scenarioModus
           ? "Het scenario dat u koos staat hieronder ingevuld. Geef aan of u het volledige rapport met alle details wilt ontvangen en of u offertes wilt. Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u kiest voor offertes."
-          : "Kies voor welke scenario&rsquo;s of losse maatregelen u een offerte wilt. Uw aanvraag gaat naar " + merk + "; zij nemen contact met u op over de offertes.";
+          : "Kies het scenario waarvoor u een offerte wilt; de offerte wordt op basis van dat hele scenario opgemaakt. Uw aanvraag gaat naar " + merk + "; zij nemen contact met u op over de offertes.";
         if (successBox) successBox.textContent = scenarioModus
           ? "Dank u wel. Uw keuze is ontvangen."
           : "Dank u wel. Uw offerteaanvraag is ontvangen; " + merk + " neemt contact met u op.";
@@ -548,7 +550,7 @@
       }
       if (leadEl) {
         leadEl.innerHTML = metVragen && downloadModus
-          ? "Vul uw gegevens in en laat ons weten wat u wilt, dan begint de download direct. Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u hieronder kiest voor offertes."
+          ? "Vul uw gegevens in en laat ons weten wat u wilt, dan begint de download direct."
           : metVragen
           ? MEERWAARDE_VOLLEDIG + "Laat hieronder ook weten wat u wilt. " + (contactZin || "Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u kiest voor een gesprek of voor offertes.")
           : downloadModus
@@ -660,45 +662,43 @@
     }
 
     /** De keuzelijst van de offerteaanvraag: per scenario een vinkje, daaronder de maatregelen. */
+    // EEN VOLLEDIG SCENARIO, GEEN LOSSE MAATREGELEN (Dennis, 21 december 2026): de offerte
+    // wordt opgemaakt op basis van het hele scenario, dat past bij het advies. Per scenario een
+    // keuzerondje, met de maatregelen eronder als tekst. Het gekozen scenario uit het rapport
+    // (window.__gekozenScenario) staat al aan.
     function vulOfferteKeuze() {
       const doos = vragenBlok && vragenBlok.querySelector("[data-offerte-keuze-lijst]");
       if (!doos) return;
       doos.innerHTML = "";
-      const vink = function (naam, waarde, tekst, vet) {
-        const l = document.createElement("label");
-        l.style.cssText = "display:flex;align-items:flex-start;gap:.5rem;font-size:.9rem;line-height:1.4;cursor:pointer;" + (vet ? "font-weight:600;" : "");
-        const v = document.createElement("input");
-        v.type = "checkbox";
-        v.name = naam;
-        v.value = waarde;
-        v.style.cssText = "width:18px;height:18px;margin:.1rem 0 0;flex:0 0 auto;";
-        l.appendChild(v);
-        const t = document.createElement("span");
-        t.textContent = tekst;
-        l.appendChild(t);
-        return l;
-      };
       const gekozen = Number(window.__gekozenScenario);
       scenarioDetails().forEach(function (d, i) {
-        const groep = document.createElement("div");
+        const groep = document.createElement("label");
         groep.setAttribute("data-offerte-scenario", String(i));
-        groep.style.cssText = "display:flex;flex-direction:column;gap:.35rem;padding:.6rem .75rem;border:1px solid rgba(0,0,0,.12);border-radius:8px;";
-        const kop = vink("offerteScenario", d.naam, d.naam, true);
-        groep.appendChild(kop);
-        const sub = document.createElement("div");
-        sub.style.cssText = "display:flex;flex-direction:column;gap:.3rem;padding-left:1.6rem;";
-        d.maatregelen.forEach(function (m) { sub.appendChild(vink("offerteMaatregel", m, m, false)); });
-        groep.appendChild(sub);
+        groep.style.cssText = "display:flex;align-items:flex-start;gap:.6rem;padding:.6rem .75rem;border:1px solid rgba(0,0,0,.12);border-radius:8px;cursor:pointer;";
+        const r = document.createElement("input");
+        r.type = "radio";
+        r.name = "offerteScenario";
+        r.value = String(i);
+        r.style.cssText = "width:18px;height:18px;margin:.15rem 0 0;flex:0 0 auto;";
+        if (Number.isInteger(gekozen) && gekozen === i) r.checked = true;
+        groep.appendChild(r);
+        const tekst = document.createElement("span");
+        tekst.style.cssText = "display:flex;flex-direction:column;gap:.25rem;font-size:.9rem;line-height:1.4;";
+        const kop = document.createElement("strong");
+        kop.textContent = d.naam;
+        tekst.appendChild(kop);
+        if (d.maatregelen.length) {
+          const lijst = document.createElement("ul");
+          lijst.style.cssText = "margin:0;padding-left:1.1rem;";
+          d.maatregelen.forEach(function (m) {
+            const li = document.createElement("li");
+            li.textContent = m;
+            lijst.appendChild(li);
+          });
+          tekst.appendChild(lijst);
+        }
+        groep.appendChild(tekst);
         doos.appendChild(groep);
-        const kopVak = kop.querySelector("input");
-        const subVakken = Array.from(sub.querySelectorAll("input"));
-        // Scenario aan = al zijn maatregelen aan; een losse maatregel kan daarna uit. Een losse
-        // maatregel aanzetten kan ook zonder het hele scenario.
-        kopVak.addEventListener("change", function () { subVakken.forEach(function (v) { v.checked = kopVak.checked; }); });
-        subVakken.forEach(function (v) {
-          v.addEventListener("change", function () { kopVak.checked = subVakken.length > 0 && subVakken.every(function (x) { return x.checked; }); });
-        });
-        if (Number.isInteger(gekozen) && gekozen === i) { kopVak.checked = true; subVakken.forEach(function (v) { v.checked = true; }); }
       });
       notifyHeightChange();
     }
@@ -723,7 +723,7 @@
       const naam = regels[0];
       const sprong = regels.find(function (s) { return /^[A-G][+]*\s*→\s*[A-G][+]*$/.test(s); }) || "";
       // "NETTO INVESTERING" als er subsidie af gaat, anders alleen "INVESTERING".
-      const iInv = regels.findIndex(function (s) { return /^(netto )?investering$/i.test(s); });
+      const iInv = regels.findIndex(function (s) { return /^(netto |verwachte )?investering$/i.test(s); });
       const netto = iInv >= 0 && /netto/i.test(regels[iInv]);
       const investering = iInv >= 0 && /€/.test(regels[iInv + 1] || "") ? regels[iInv + 1] : "";
       const iMaat = regels.findIndex(function (s) { return /^maatregelen$/i.test(s); });
@@ -841,13 +841,13 @@
       const offerteVraag = jaNeeVraag("wensOffertes", v.offertes);
       offerteVraag.setAttribute("data-vraag", "offertes");
       vragenBlok.appendChild(offerteVraag);
-      // De offerteaanvraag: scenario's en losse maatregelen (vulOfferteKeuze).
+      // De offerteaanvraag: één volledig scenario (vulOfferteKeuze).
       const offerteKeuze = document.createElement("div");
       offerteKeuze.setAttribute("data-vraag", "offerteKeuze");
       offerteKeuze.style.cssText = "display:flex;flex-direction:column;gap:.5rem;";
       const okKop = document.createElement("span");
       okKop.style.cssText = "font-size:.9rem;font-weight:600;line-height:1.4;";
-      okKop.textContent = (v.offerteKeuze || "Waarvoor wilt u een offerte? Kies een of meer scenario's, of losse maatregelen.") + " ";
+      okKop.textContent = (v.offerteKeuze || "Voor welk scenario wilt u een offerte ontvangen?") + " ";
       const okSter = document.createElement("span");
       okSter.className = "contactModal__req";
       okSter.setAttribute("aria-hidden", "true");
@@ -983,13 +983,12 @@
       };
       if (vraagZichtbaar("rapport")) uit.rapport = gekozen("wensRapport");
       if (vraagZichtbaar("offerteKeuze")) {
-        const aan = function (naam) {
-          return $$(vragenBlok, "input[name='" + naam + "']:checked").map(function (v) { return v.value; });
-        };
-        const maatregelen = aan("offerteMaatregel").filter(function (m, i, a) { return a.indexOf(m) === i; });
-        uit.offertes = maatregelen.length ? "ja" : "";
-        uit.scenario = aan("offerteScenario").join("; ");
-        uit.maatregelen = maatregelen;
+        const keuze = vragenBlok.querySelector("input[name='offerteScenario']:checked");
+        const d = keuze ? scenarioDetails()[Number(keuze.value)] : null;
+        uit.offertes = d ? "ja" : "";
+        uit.scenario = d ? d.naam : "";
+        // De maatregelen van het gekozen scenario gaan mee, zodat de offerte erop te maken is.
+        uit.maatregelen = d ? d.maatregelen.slice() : [];
         uit.offerteAanvraag = true;
       }
       return uit;
@@ -1159,7 +1158,7 @@
         if (vraagZichtbaar("rapport") && !wensen.rapport) missing.push("volledig rapport (ja of nee)");
         if (vraagZichtbaar("offertes") && !wensen.offertes) missing.push("offertes (ja of nee)");
         if (vraagZichtbaar("scenario") && !wensen.scenario) missing.push("voorkeursscenario");
-        if (vraagZichtbaar("offerteKeuze") && !(wensen.maatregelen || []).length) missing.push("minstens één scenario of maatregel voor de offerte");
+        if (vraagZichtbaar("offerteKeuze") && !wensen.scenario) missing.push("het scenario voor de offerte");
       }
       if (missing.length) {
         if (errorBox) {
