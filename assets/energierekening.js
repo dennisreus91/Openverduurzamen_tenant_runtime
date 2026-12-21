@@ -79,13 +79,14 @@
     });
   }
 
-  function nummerveld(veld, label, plaatshouder, waarde, uit) {
+  function nummerveld(veld, label, plaatshouder, waarde, uit, fout, verplicht) {
     return (
-      '<div class="wizardField">' +
-      "<label>" + esc(label) + "</label>" +
+      '<div class="wizardField' + (fout ? " hasError" : "") + '">' +
+      "<label>" + esc(label) + (verplicht ? ' <span class="req" aria-hidden="true">*</span>' : "") + "</label>" +
       '<input data-field="' + veld + '" type="number" min="0" step="1" inputmode="numeric"' +
       ' value="' + esc(waarde == null ? "" : waarde) + '"' + (uit ? " disabled" : "") +
       ' placeholder="' + esc(plaatshouder) + '" />' +
+      (fout ? '<div class="wizardError">' + esc(fout) + "</div>" : "") +
       "</div>"
     );
   }
@@ -155,6 +156,94 @@
       var hoort = groepen[i].getAttribute("data-verbruik-groep") === (eigen ? "eigen" : "schatting");
       groepen[i].style.display = hoort ? "" : "none";
     }
+    toonGedeeld(sectie);
+  }
+
+  // ---------------------------------------------------------------------------
+  // GAS EN STROOM VOORINVULLEN BIJ EEN SCHATTING (WoonWijzerWinkel, 21 december 2026)
+  //
+  // Alleen als de tenant blokHtml({ voorinvullen: true }) vraagt. Bij "een schatting" is het
+  // aantal bewoners dan verplicht. Zodra het is ingevuld, vragen wij de schatting op
+  // (/api/verbruik/schatting, dezelfde CBS-cel als de doorrekening) en vullen wij gas en
+  // stroom daarmee in. De bewoner kan ze aanpassen; de getallen in het formulier zijn
+  // daarna leidend (verbruik_nagekeken, zie lib/cbs_verbruik.js van de report-api).
+  // ---------------------------------------------------------------------------
+  var gegevensBron = null;
+  var GEEN_SCHATTING = "Er kon geen schatting worden gemaakt. Vul het verbruik zelf in, of laat het leeg.";
+
+  function bewonersVan(sectie) {
+    var veld = sectie && sectie.querySelector('[data-field="aantal_bewoners"]');
+    var n = veld ? parseInt(veld.value, 10) : NaN;
+    return n >= 1 ? n : null;
+  }
+
+  function toonGedeeld(sectie) {
+    if (!sectie) return;
+    var gedeeld = sectie.querySelector("[data-verbruik-gedeeld]");
+    if (!gedeeld) return;
+    var radio = sectie.querySelector('input[name="verbruik_bron"]:checked');
+    var eigen = Boolean(radio) && radio.value === "eigen";
+    gedeeld.style.display = eigen || bewonersVan(sectie) ? "" : "none";
+    var uitleg = gedeeld.querySelector("[data-schatting-status]");
+    if (uitleg) uitleg.style.display = eigen ? "none" : "";
+  }
+
+  function zet(veld, waarde) {
+    if (!veld) return;
+    veld.value = waarde == null ? "" : String(waarde);
+    veld.dispatchEvent(new Event("input", { bubbles: true }));
+    // Op de zuil staat er een keuzelijst voor het veld (assets/kiosk.js): die moet de
+    // nieuwe waarde ook tonen, ook als die niet in de lijst stond.
+    var lijst = veld.previousElementSibling;
+    if (lijst && lijst.tagName === "SELECT" && lijst.classList.contains("ov-kiosk-keuze")) {
+      var w = veld.value;
+      var bestaat = Array.prototype.some.call(lijst.options, function (o) { return o.value === w; });
+      if (w !== "" && !bestaat) {
+        var o = document.createElement("option");
+        o.value = w;
+        o.textContent = Number(w).toLocaleString("nl-NL") + (veld.getAttribute("data-field") === "eigen_gas_m3" ? " m³" : " kWh");
+        var na = Array.prototype.find.call(lijst.options, function (x) { return x.value !== "" && Number(x.value) > Number(w); });
+        lijst.insertBefore(o, na || null);
+      }
+      lijst.value = w;
+    }
+  }
+
+  var wachtrij = null;
+  function vraagSchatting(sectie) {
+    if (!sectie || !sectie.querySelector("[data-verbruik-gedeeld]")) return;
+    var bewoners = bewonersVan(sectie);
+    toonGedeeld(sectie);
+    if (!bewoners) return;
+    var gegevens = {};
+    try { gegevens = (typeof gegevensBron === "function" ? gegevensBron() : gegevensBron) || {}; } catch (_) { gegevens = {}; }
+    var body = Object.assign({}, gegevens, { aantal_bewoners: bewoners });
+    var status = sectie.querySelector("[data-schatting-status]");
+    if (status) status.textContent = "Schatting ophalen…";
+    fetch("/api/verbruik/schatting", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ confirmed_data: body }),
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (uit) {
+        // De app kan het blok intussen opnieuw getekend hebben (bijvoorbeeld als een
+        // foutmelding verdwijnt): dan horen de waarden in het nieuwe blok.
+        if (!sectie.isConnected) {
+          sectie = document.querySelector("[data-energierekening]") || sectie;
+          status = sectie.querySelector("[data-schatting-status]");
+          toonGedeeld(sectie);
+        }
+        if (!uit) { if (status) status.textContent = GEEN_SCHATTING; return; }
+        zet(sectie.querySelector('[data-verbruik-gedeeld] [data-field="eigen_gas_m3"]'), uit.gas_m3);
+        zet(sectie.querySelector('[data-verbruik-gedeeld] [data-field="eigen_stroom_kwh"]'), uit.stroom_kwh);
+        zet(sectie.querySelector('[data-field="verbruik_nagekeken"]'), "ja");
+        if (status) {
+          status.textContent = "Geschat voor " + bewoners + (bewoners === 1 ? " bewoner" : " bewoners") +
+            " in een vergelijkbare woning. Klopt het verbruik niet, pas het dan aan.";
+        }
+      })
+      .catch(function () { if (status) status.textContent = GEEN_SCHATTING; });
   }
 
   // Een gedelegeerde listener, en hij overleeft het hertekenen van het blok.
@@ -164,8 +253,28 @@
     document.addEventListener("change", function (e) {
       var t = e && e.target;
       if (!t || t.name !== "verbruik_bron") return;
-      pasKeuzeToe(t.closest ? t.closest("[data-energierekening]") : null);
+      var sectie = t.closest ? t.closest("[data-energierekening]") : null;
+      pasKeuzeToe(sectie);
+      // Terug naar de schatting: opnieuw schatten. Naar het eigen verbruik: dan zijn het de
+      // getallen van de jaarafrekening, niet meer een nagekeken schatting.
+      if (sectie && sectie.querySelector("[data-verbruik-gedeeld]")) {
+        if (t.value === "eigen") zet(sectie.querySelector('[data-field="verbruik_nagekeken"]'), "");
+        else vraagSchatting(sectie);
+      }
     });
+    // Het aantal bewoners: even wachten tot de bewoner klaar is met typen of kiezen.
+    var opBewoners = function (e) {
+      var t = e && e.target;
+      if (!t || !t.getAttribute || t.getAttribute("data-field") !== "aantal_bewoners") return;
+      var sectie = t.closest ? t.closest("[data-energierekening]") : null;
+      if (!sectie || !sectie.querySelector("[data-verbruik-gedeeld]")) return;
+      clearTimeout(wachtrij);
+      wachtrij = setTimeout(function () {
+        vraagSchatting(sectie.isConnected ? sectie : document.querySelector("[data-energierekening]"));
+      }, 400);
+    };
+    document.addEventListener("input", opBewoners);
+    document.addEventListener("change", opBewoners);
   }
 
   /**
@@ -181,6 +290,10 @@
     var d = o.waarden || {};
     var uit = Boolean(o.alleenLezen);
     var eigenGekozen = d.verbruik_bron === "eigen";
+    var voorinvullen = o.voorinvullen === true;
+    var fouten = o.fouten || {};
+    var metBewoners = Number(d.aantal_bewoners) >= 1;
+    if (voorinvullen) gegevensBron = o.gegevens || o.waarden || null;
     // De zuil in de winkel (assets/kiosk.js zet window.OVKiosk), of expliciet meegegeven.
     var zuil = o.zuil === true || (o.zuil !== false && Boolean(window.OVKiosk && window.OVKiosk.actief));
 
@@ -195,7 +308,7 @@
       '<section class="wizardSection" data-energierekening>' +
       '<div class="wizardSectionHeader">' +
       '<h3 class="wizardSectionTitle">Uw huishouden en uw energierekening</h3>' +
-      '<span class="wizardSectionMeta">Optioneel</span>' +
+      (voorinvullen ? "" : '<span class="wizardSectionMeta">Optioneel</span>') +
       "</div>" +
       '<p class="wizardSectionHelp">' +
       "Wij rekenen met een schatting op basis van vergelijkbare woningen, of met uw eigen " +
@@ -207,16 +320,39 @@
       // Het aantal bewoners hoort bij de SCHATTING: het is het enige gegeven
       // dat geen bron over een woning weet, en bij een eigen opgave niet meer
       // nodig. Gas hangt aan de woning, stroom aan het huishouden.
-      '<div data-verbruik-groep="schatting"' + (eigenGekozen ? ' style="display:none"' : "") + ">" +
-      nummerveld("aantal_bewoners", "Aantal bewoners", "Bijvoorbeeld 3", d.aantal_bewoners, uit) +
-      "</div>" +
-      '<div data-verbruik-groep="eigen" style="grid-column:1/-1' + (eigenGekozen ? "" : ";display:none") + '">' +
-      '<div class="wizardGrid">' +
-      nummerveld("eigen_gas_m3", "Gasverbruik per jaar (m³)", "Bijvoorbeeld 1100", d.eigen_gas_m3, uit) +
-      nummerveld("eigen_stroom_kwh", "Stroomverbruik per jaar (kWh)", "Bijvoorbeeld 2900", d.eigen_stroom_kwh, uit) +
-      nummerveld("eigen_teruglevering_kwh", "Teruglevering per jaar (kWh)", "Bijvoorbeeld 2400", d.eigen_teruglevering_kwh, uit) +
-      "</div>" +
-      "</div>" +
+      (voorinvullen
+        ? '<div data-verbruik-groep="schatting"' + (eigenGekozen ? ' style="display:none"' : "") + ">" +
+          nummerveld("aantal_bewoners", "Aantal bewoners", "Bijvoorbeeld 3", d.aantal_bewoners, uit, fouten.aantal_bewoners, true) +
+          '<input type="hidden" data-field="verbruik_nagekeken" value="' + esc(d.verbruik_nagekeken || "") + '" />' +
+          "</div>" +
+          // Gas en stroom: bij de schatting vooringevuld en aan te passen, bij het eigen
+          // verbruik de getallen van de jaarafrekening. Eén paar velden voor beide.
+          '<div data-verbruik-gedeeld style="grid-column:1/-1' + (eigenGekozen || metBewoners ? "" : ";display:none") + '">' +
+          '<p class="wizardHelp" data-schatting-status style="margin:0 0 8px' + (eigenGekozen ? ";display:none" : "") + '">' +
+          (metBewoners && !eigenGekozen ? "Geschat voor " + esc(d.aantal_bewoners) + " bewoner(s) in een vergelijkbare woning. Klopt het verbruik niet, pas het dan aan." : "") +
+          "</p>" +
+          '<div class="wizardGrid">' +
+          nummerveld("eigen_gas_m3", "Gasverbruik per jaar (m³)", "Bijvoorbeeld 1100", d.eigen_gas_m3, uit) +
+          nummerveld("eigen_stroom_kwh", "Stroomverbruik per jaar (kWh)", "Bijvoorbeeld 2900", d.eigen_stroom_kwh, uit) +
+          "</div>" +
+          "</div>" +
+          '<div data-verbruik-groep="eigen" style="grid-column:1/-1' + (eigenGekozen ? "" : ";display:none") + '">' +
+          '<div class="wizardGrid">' +
+          nummerveld("eigen_teruglevering_kwh", "Teruglevering per jaar (kWh)", "Bijvoorbeeld 2400", d.eigen_teruglevering_kwh, uit) +
+          "</div>" +
+          "</div>"
+        : '<div data-verbruik-groep="schatting"' + (eigenGekozen ? ' style="display:none"' : "") + ">" +
+          nummerveld("aantal_bewoners", "Aantal bewoners", "Bijvoorbeeld 3", d.aantal_bewoners, uit) +
+          // Leeg zonder voorinvullen; staat er zodat elk veld uit VELDEN een invoerveld heeft.
+          '<input type="hidden" data-field="verbruik_nagekeken" value="" />' +
+          "</div>" +
+          '<div data-verbruik-groep="eigen" style="grid-column:1/-1' + (eigenGekozen ? "" : ";display:none") + '">' +
+          '<div class="wizardGrid">' +
+          nummerveld("eigen_gas_m3", "Gasverbruik per jaar (m³)", "Bijvoorbeeld 1100", d.eigen_gas_m3, uit) +
+          nummerveld("eigen_stroom_kwh", "Stroomverbruik per jaar (kWh)", "Bijvoorbeeld 2900", d.eigen_stroom_kwh, uit) +
+          nummerveld("eigen_teruglevering_kwh", "Teruglevering per jaar (kWh)", "Bijvoorbeeld 2400", d.eigen_teruglevering_kwh, uit) +
+          "</div>" +
+          "</div>") +
       "</div>" +
       // De stijl staat hier en niet in mid_styles.css, om dezelfde reden als
       // de HTML: vier kopieen van een stijlblad lopen uiteen. Het is weinig,
@@ -252,7 +388,15 @@
   // `verbruik_bron` staat hier bewust bij: elke tenant-app spreidt deze lijst
   // in haar invoerafhandeling, dus zo wordt de keuze opgeslagen zonder dat er
   // in vier apps iets hoeft te veranderen.
-  var VELDEN = ["verbruik_bron", "aantal_bewoners", "eigen_gas_m3", "eigen_stroom_kwh", "eigen_teruglevering_kwh"];
+  // verbruik_nagekeken: alleen gevuld bij het voorinvullen (zie vraagSchatting).
+  var VELDEN = ["verbruik_bron", "aantal_bewoners", "eigen_gas_m3", "eigen_stroom_kwh", "eigen_teruglevering_kwh", "verbruik_nagekeken"];
 
-  window.OVEnergierekening = { blokHtml: blokHtml, VELDEN: VELDEN, LEVERANCIERS: LEVERANCIERS };
+  /** Bij voorinvullen: de foutmelding als het aantal bewoners nodig is en ontbreekt, anders "". */
+  function bewonersFout(waarden) {
+    var d = waarden || {};
+    if (d.verbruik_bron === "eigen") return "";
+    return parseInt(d.aantal_bewoners, 10) >= 1 ? "" : "Vul het aantal bewoners in: daarop is de schatting van het verbruik gebaseerd.";
+  }
+
+  window.OVEnergierekening = { blokHtml: blokHtml, VELDEN: VELDEN, LEVERANCIERS: LEVERANCIERS, bewonersFout: bewonersFout };
 })();

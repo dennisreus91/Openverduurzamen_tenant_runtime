@@ -35,14 +35,14 @@ test("scenariokeuze: rapport ja/nee wordt gelezen en staat in de leadmail", () =
   assert.equal(wensenVoorCentraal(w).volledig_rapport, true);
 });
 
-test("offerteaanvraag: scenario's en losse maatregelen, telt als ja op offertes", () => {
-  const w = leesRapportWensen({ offerteAanvraag: true, scenario: "Scenario 1; Scenario 3", maatregelen: ["Spouwmuurisolatie", "Spouwmuurisolatie", " Zonnepanelen ", ""] });
+test("offerteaanvraag: een scenario met zijn maatregelen, telt als ja op offertes", () => {
+  const w = leesRapportWensen({ offerteAanvraag: true, scenario: "Scenario 1", maatregelen: ["Spouwmuurisolatie", "Spouwmuurisolatie", " Zonnepanelen ", ""] });
   assert.equal(w.offertes, true);
   assert.deepEqual(w.maatregelen, ["Spouwmuurisolatie", "Zonnepanelen"]);
   assert.equal(toestemmingUitWensen(w), true);
   const rijen = Object.fromEntries(wensenRijen(w));
-  assert.equal(rijen["Offertes voor scenario('s)"], "Scenario 1; Scenario 3");
-  assert.equal(rijen["Offertes voor maatregelen"], "Spouwmuurisolatie, Zonnepanelen");
+  assert.equal(rijen["Offerte voor scenario"], "Scenario 1");
+  assert.equal(rijen["Maatregelen in dat scenario"], "Spouwmuurisolatie, Zonnepanelen");
   assert.deepEqual(wensenVoorCentraal(w).offerte_maatregelen, ["Spouwmuurisolatie", "Zonnepanelen"]);
 });
 
@@ -64,5 +64,5 @@ test("klantmail snel rapport noemt vragen, offertes en een vrijblijvend adviesge
 
 test("bekende gegevens: verborgen naam- en telefoonveld blokkeren het versturen niet", () => {
   assert.match(modal, /const kort = vragen;/);
-  assert.match(modal, /else if \(rij\) rij\.style\.display = nodig && !tel\.value \? "" : "none";/);
+  assert.match(modal, /if \(rij\) rij\.style\.display = !bekend \|\| !tel\.value \? "" : "none";/);
 });

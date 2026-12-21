@@ -2878,6 +2878,41 @@ export function createTenantApp(config) {
     } catch (e) { return lookupFout(res, e); }
   });
 
+  // ── Verbruiksschatting voor het formulier ───────────────────────────────
+  //
+  // Bij "een schatting" vult het formulier gas en stroom voor zodra het aantal bewoners er
+  // staat (WoonWijzerWinkel, 21 december 2026; assets/energierekening.js met voorinvullen).
+  // De report-api rekent het uit met dezelfde CBS-cel als de doorrekening; geen betaalde
+  // aanroep, wel een eigen rem per afzender.
+  const SCHATTING_PER_UUR = Number(process.env.TENANT_SCHATTING_PER_UUR || 120);
+  const schattingGrens = maakSnelheidsgrens({ perVenster: SCHATTING_PER_UUR, vensterMs: 60 * 60 * 1000 });
+  app.post("/api/verbruik/schatting", express.json({ limit: "64kb" }), async (req, res) => {
+    if (!readInternalSession(req) && !schattingGrens.tel(getClientIp(req) || "onbekend").toegestaan) {
+      return res.status(429).json({ error: "Te veel aanvragen.", code: "te_veel_aanvragen" });
+    }
+    const basis = getReportRenderUrl().replace(/\/api\/full\/render$/i, "");
+    if (!basis) return res.status(404).json({ error: "Niet beschikbaar." });
+    const cd = (req.body && typeof req.body.confirmed_data === "object" && req.body.confirmed_data) || {};
+    const velden = ["soort_woning", "build_year", "floor_area_m2", "aantal_bewoners", "heating_supply", "solar_panels_count", "existing_measures"];
+    const invoer = Object.fromEntries(velden.filter((v) => cd[v] !== undefined).map((v) => [v, cd[v]]));
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), 10000);
+    try {
+      const r = await fetch(`${basis}/api/verbruik/schatting`, {
+        method: "POST",
+        headers: buildReportApiHeaders(),
+        body: JSON.stringify({ confirmed_data: invoer }),
+        signal: ac.signal,
+      });
+      const json = await r.json().catch(() => ({}));
+      return res.status(r.ok ? 200 : r.status === 422 ? 422 : 502).json(json);
+    } catch (e) {
+      return res.status(502).json({ error: "Geen schatting beschikbaar." });
+    } finally {
+      clearTimeout(t);
+    }
+  });
+
   // ── Straatbeeld: "is dit uw woning?" ────────────────────────────────────
   //
   // Een Street View-foto van het adres, na postcode en huisnummer (verzoek WoonWijzerWinkel,
