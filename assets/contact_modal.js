@@ -24,16 +24,16 @@
   // maatregel met de aanvraag, financiering en woningwaarde.
   // 20 december 2026 (Dennis): de zin zegt eerst waarvoor het rapport is -- alle details over het advies
   // en de maatregelen bij deze woning, om de vervolgstappen mee te zetten -- en dan wat erin staat.
+  // 21 december 2026 (Dennis): zijn eigen tekst, en geen zin meer over doorgifte en contact eronder.
   var MEERWAARDE_VOLLEDIG =
-    "In het volledige rapport vindt u alle detailinformatie over het advies en de maatregelen die bij uw woning " +
-    "passen, zodat u de vervolgstappen kunt zetten. Het snelle rapport laat de scenario&rsquo;s in &eacute;&eacute;n " +
-    "oogopslag zien; het volledige rapport (circa 20&ndash;25 pagina&rsquo;s, per e-mail) werkt ze uit:" +
+    "In het volledige rapport vindt u alle detailinformatie over het advies en de maatregelen. Het huidige " +
+    "rapport laat de scenario&rsquo;s in &eacute;&eacute;n oogopslag zien; het volledige rapport (circa 20 " +
+    "pagina&rsquo;s, per e-mail) toont onder andere:" +
     '<ul class="ovMeerwaarde" style="margin:8px 0 10px;padding-left:20px;line-height:1.5">' +
+    "<li>inzicht in de specifieke maatregelen</li>" +
     "<li>wat elke maatregel apart kost en oplevert</li>" +
-    "<li>een stappenplan per fase, in de goede volgorde</li>" +
-    "<li>de warmtepomp en de zonnepanelen voor uw woning uitgewerkt</li>" +
-    "<li>de subsidies per maatregel, en hoe en wanneer u ze aanvraagt</li>" +
-    "<li>financiering, maandlasten en het effect op uw woningwaarde</li>" +
+    "<li>een stappenplan per fase</li>" +
+    "<li>de subsidies per maatregel en hoe u ze aanvraagt</li>" +
     "</ul>";
 
   const ENDPOINT = "/api/lead";
@@ -552,7 +552,7 @@
         leadEl.innerHTML = metVragen && downloadModus
           ? "Vul uw gegevens in en laat ons weten wat u wilt, dan begint de download direct."
           : metVragen
-          ? MEERWAARDE_VOLLEDIG + "Laat hieronder ook weten wat u wilt. " + (contactZin || "Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u kiest voor een gesprek of voor offertes.")
+          ? MEERWAARDE_VOLLEDIG + (contactZin || "")
           : downloadModus
           ? "De download begint zo. Wilt u dat " + partner + " dit rapport met u doorneemt? Zet dan het vinkje hieronder. Zonder vinkje krijgt u het rapport net zo goed en gaan uw gegevens niet naar hen toe."
           : poortModus

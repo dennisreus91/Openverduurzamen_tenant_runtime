@@ -17,8 +17,8 @@ test("vragen per bron: geen gesprek bij rapport mailen, wel offertes", () => {
 });
 
 test("volledig rapport: het venster zegt wat het rapport toevoegt", () => {
-  assert.match(modal, /alle detailinformatie over het advies en de maatregelen die bij uw woning "/);
-  assert.match(modal, /zodat u de vervolgstappen kunt zetten/);
+  // Tekst sinds 21-12-2026 van Dennis zelf (zie feedback_zuil_21dec.test.js).
+  assert.match(modal, /alle detailinformatie over het advies en de maatregelen\. Het huidige/);
 });
 
 test("nieuwe bronnen tellen als vraag om toestemming", () => {

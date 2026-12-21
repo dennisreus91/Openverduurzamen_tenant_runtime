@@ -69,3 +69,12 @@ test("telefoonnummer altijd in beeld, optioneel voor offertes of advies", () => 
   assert.match(modal, /if \(rij\) rij\.style\.display = !bekend \|\| !tel\.value \? "" : "none";/);
   assert.match(modal, /\(optioneel, voor offertes of advies\)/);
 });
+
+test("volledig rapport: Dennis' tekst met vier punten, zonder zin over doorgifte", () => {
+  assert.match(modal, /circa 20 " \+\s*"pagina&rsquo;s, per e-mail\) toont onder andere:/);
+  for (const punt of ["inzicht in de specifieke maatregelen", "wat elke maatregel apart kost en oplevert", "een stappenplan per fase", "de subsidies per maatregel en hoe u ze aanvraagt"]) {
+    assert.ok(modal.includes(`<li>${punt}</li>`), punt);
+  }
+  assert.doesNotMatch(modal, /Laat hieronder ook weten wat u wilt/);
+  assert.doesNotMatch(modal, /kiest voor een gesprek of voor offertes/);
+});
