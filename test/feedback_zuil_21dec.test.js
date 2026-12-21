@@ -78,3 +78,10 @@ test("volledig rapport: Dennis' tekst met vier punten, zonder zin over doorgifte
   assert.doesNotMatch(modal, /Laat hieronder ook weten wat u wilt/);
   assert.doesNotMatch(modal, /kiest voor een gesprek of voor offertes/);
 });
+
+test("Kies dit scenario: geen zin over doorgifte en 'alleen contact bij offertes' (Dennis, 21-12)", () => {
+  const blok = modal.slice(modal.indexOf("if (scenarioModus || offerteModus)"), modal.indexOf("if (scenarioModus || offerteModus)") + 900);
+  assert.match(blok, /Het scenario dat u koos staat hieronder ingevuld/);
+  assert.doesNotMatch(blok, /er wordt alleen contact met u opgenomen/);
+  assert.doesNotMatch(modal, /er wordt alleen contact met u opgenomen als u kiest voor offertes/);
+});

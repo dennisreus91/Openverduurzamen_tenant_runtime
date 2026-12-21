@@ -529,7 +529,7 @@
       if (scenarioModus || offerteModus) {
         if (titleEl) titleEl.textContent = scenarioModus ? "Uw gekozen scenario" : "Offertes aanvragen";
         if (leadEl) leadEl.innerHTML = scenarioModus
-          ? "Het scenario dat u koos staat hieronder ingevuld. Geef aan of u het volledige rapport met alle details wilt ontvangen en of u offertes wilt. Uw gegevens gaan naar " + merk + "; er wordt alleen contact met u opgenomen als u kiest voor offertes."
+          ? "Het scenario dat u koos staat hieronder ingevuld. Geef aan of u het volledige rapport met alle details wilt ontvangen en of u offertes wilt."
           : "Kies het scenario waarvoor u een offerte wilt; de offerte wordt op basis van dat hele scenario opgemaakt. Uw aanvraag gaat naar " + merk + "; zij nemen contact met u op over de offertes.";
         if (successBox) successBox.textContent = scenarioModus
           ? "Dank u wel. Uw keuze is ontvangen."
