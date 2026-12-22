@@ -2716,6 +2716,9 @@ export function createTenantApp(config) {
     maatregelKeuze: config.report?.maatregelKeuze === true,
     // Street View-foto bij het gevonden adres (/api/straatbeeld), aan met features.straatbeeld.
     straatbeeld: config.features?.straatbeeld === true,
+    // Het snelle rapport per e-mail in plaats van als download, ook op de website (Dennis,
+    // 22 december 2026: "zo kunnen we meer leads genereren"). Op de zuil geldt het altijd.
+    rapportMailen: config.features?.rapportMailen === true,
     // Mag het formulier de vraag naar financiering via de hypotheek (EBB/EBV) stellen? Dezelfde
     // beslissing als report.bestedingsruimte in buildBrandPayload(), per ingelogde gebruiker
     // (kaart qAw3jcp4): de pagina kan de HttpOnly-sessiecookie niet zelf lezen.
@@ -4246,11 +4249,12 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
       // gedeeld scherm en de cookie kan van de vorige bezoeker zijn. De pdf is dezelfde als
       // de bijlage van de leadmail hierboven, dus er wordt niets opnieuw gemaakt.
       let rapportGemaild = false;
-      if (kanaal === "kiosk" && sourcePage === "snel_rapport_download") {
+      // Ook op de website als de tenant features.rapportMailen aan heeft (Dennis, 22-12-2026).
+      if ((kanaal === "kiosk" || config?.features?.rapportMailen === true) && sourcePage === "snel_rapport_download") {
         const pdf = attachments.find((a) => /\.pdf$/i.test(a.filename || ""));
         if (pdf) {
           try {
-            await sendSnelRapportEmail({ to: email, pdfBuffer: pdf.content, filename: pdf.filename.replace(/^snel_rapport_/, "snel_verduurzamingsinzicht_"), config, addressLine: leadAdres });
+            await sendSnelRapportEmail({ to: email, pdfBuffer: pdf.content, filename: pdf.filename.replace(/^snel_rapport_/, "snel_verduurzamingsinzicht_"), config, addressLine: leadAdres, kanaal });
             rapportGemaild = true;
           } catch (e) {
             // eslint-disable-next-line no-console
@@ -4318,7 +4322,7 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
         postcodeVastleggen(ctxIn.address?.postalcode, "rapport_gedownload");
         telGebeurtenis({ gebeurtenis: "snel_download", tenant: config.id, kanaal });
       }
-      return res.json({ ok: true, ...(kanaal === "kiosk" && sourcePage === "snel_rapport_download" ? { rapport_gemaild: rapportGemaild } : {}) });
+      return res.json({ ok: true, ...((kanaal === "kiosk" || config?.features?.rapportMailen === true) && sourcePage === "snel_rapport_download" ? { rapport_gemaild: rapportGemaild } : {}) });
     } catch (e) {
       // eslint-disable-next-line no-console
       console.error("[lead] verzenden mislukt:", e?.message || e);
