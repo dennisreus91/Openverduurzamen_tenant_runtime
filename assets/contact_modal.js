@@ -517,7 +517,8 @@
       // 2026): een download zou op de schijf van de zuil belanden. Zelfde formulier, andere
       // woorden. De runtime mailt de pdf naar het e-mailadres uit dit formulier.
       const zuil = downloadModus && window.OVKiosk && typeof window.OVKiosk.kanaal === "function" && window.OVKiosk.kanaal() === "kiosk";
-      if (zuil) {
+      // Ook op de website als de tenant het rapport mailt (features.rapportMailen, Dennis 22-12-2026).
+      if (zuil || (downloadModus && tenantData && tenantData.rapportMailen === true)) {
         if (titleEl) titleEl.textContent = "Rapport naar uw e-mail";
         // Zonder de zin over doorgifte en contact (Dennis, 21 december 2026).
         if (leadEl) leadEl.innerHTML = "Vul uw e-mailadres in, dan sturen wij het snelle rapport direct als pdf naar u toe.";
@@ -1214,7 +1215,10 @@
         if (leadP) leadP.style.display = "none";
         // Op de zuil: lukte het mailen van het rapport niet, dan zegt de bedankregel dat.
         if (json && json.rapport_gemaild === false && successBox) {
-          successBox.textContent = "Uw gegevens zijn ontvangen, maar het rapport kon niet worden gemaild. Vraag een medewerker in de winkel om het voor u te versturen.";
+          const opZuil = window.OVKiosk && typeof window.OVKiosk.kanaal === "function" && window.OVKiosk.kanaal() === "kiosk";
+          successBox.textContent = opZuil
+            ? "Uw gegevens zijn ontvangen, maar het rapport kon niet worden gemaild. Vraag een medewerker in de winkel om het voor u te versturen."
+            : "Uw gegevens zijn ontvangen, maar het rapport kon niet worden gemaild. Wij sturen het u zo snel mogelijk alsnog toe.";
         }
         successBox?.removeAttribute("hidden");
         notifyHeightChange();
