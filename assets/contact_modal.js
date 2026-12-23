@@ -230,7 +230,7 @@
       // Remember the opener so close() can hand focus back (a11y).
       lastFocused = document.activeElement;
       // Restore form visibility — a prior successful submit hides these.
-      $$(modal, ".contactModal__sectionLabel, .contactModal__grid, .contactModal__field, .contactModal__actions, .contactModal__lead, [data-contact-akkoord-rij], [data-rapport-vragen]").forEach(function (el) {
+      $$(modal, ".contactModal__sectionLabel, .contactModal__grid, .contactModal__field, .contactModal__actions, .contactModal__lead, [data-contact-akkoord-rij], [data-contact-verklaring], [data-rapport-vragen]").forEach(function (el) {
         el.style.display = "";
       });
       successBox?.setAttribute("hidden", "");
@@ -288,7 +288,17 @@
       // Met de rapportvragen aan (zie zetVragen) vervangen die vragen het vinkje: ja op
       // het expertgesprek of op offertes IS de vraag om contact.
       const vragen = zetVragen(source);
-      if (akkoordRij) akkoordRij.style.display = poort || vragen ? "none" : "";
+      // TOESTEMMING VOOR CONTACT (Dennis, 23 december 2026): een zin boven de knop, een
+      // verplicht vinkje (tussenpersoon) of een vrij vinkje. Zie toestemmingStand().
+      const stand = toestemmingStand(source);
+      if (akkoordRij) akkoordRij.style.display = poort || stand === "verklaring" || (!stand && vragen) ? "none" : "";
+      zetAkkoordTekst(stand);
+      const verklaring = $(modal, "[data-contact-verklaring]");
+      if (verklaring) {
+        const ct = tenantData && tenantData.contactToestemming;
+        verklaring.textContent = (ct && ct.verklaring) || "";
+        verklaring.style.display = stand === "verklaring" && verklaring.textContent ? "" : "none";
+      }
       const bericht = $(modal, "[name='message']");
       if (bericht) {
         const rij = rijVan(bericht);
@@ -557,10 +567,10 @@
           ? "Het scenario dat u koos staat hieronder ingevuld. " + (vraagtRapport(source)
             ? "Geef aan of u het volledige rapport met alle details wilt ontvangen en of u offertes wilt."
             : "Geef aan of u offertes wilt.")
-          : "Kies een of meer scenario's waarvoor u een offerte wilt; de offerte wordt op basis van het hele scenario opgemaakt. Uw aanvraag gaat naar " + escapeHtml(wie) + "; zij nemen contact met u op over de offertes.") + uitleg;
+          : "Kies een of meer scenario's waarvoor u een offerte wilt; de offerte wordt op basis van het hele scenario opgemaakt. Uw aanvraag gaat naar " + escapeHtml(wie) + "; zij of een van hun partners neemt contact met u op over de offertes.") + uitleg;
         if (successBox) successBox.textContent = scenarioModus
           ? "Dank u wel. Uw keuze is ontvangen."
-          : "Dank u wel. Uw offerteaanvraag is ontvangen; " + wie + " neemt contact met u op.";
+          : "Dank u wel. Uw offerteaanvraag is ontvangen; " + wie + " of een van hun partners neemt contact met u op.";
         if (submitBtn) submitBtn.textContent = scenarioModus ? "Versturen" : "Offertes aanvragen";
         return;
       }
@@ -642,6 +652,26 @@
     function vraagtRapport(source) {
       const eigen = tenantData && tenantData.rapportVragen && tenantData.rapportVragen.perBron && tenantData.rapportVragen.perBron[source];
       return Array.isArray(eigen) ? eigen.indexOf("rapport") >= 0 : (VRAGEN_PER_BRON[source] || []).indexOf("rapport") >= 0;
+    }
+    // Zelfde regel als toestemmingStand() in lib/rapport_wensen.js.
+    function toestemmingStand(source) {
+      if (source === POORT_BRON) return null;
+      const ct = tenantData && tenantData.contactToestemming;
+      if (!ct) return null;
+      if (ct.stand === "vinkje") return "vinkje";
+      if (!(vragenAan() && vragenBron(source))) return null;
+      if (ct.stand === "optioneel") return source === "offerte_aanvraag" ? "verklaring" : "optioneel";
+      return "verklaring";
+    }
+    // De tekst naast het vinkje: bij een eigen stand die van contactToestemming, anders de
+    // oorspronkelijke ("Optioneel: ik ga ermee akkoord ...").
+    function zetAkkoordTekst(stand) {
+      if (!akkoordSpan) return;
+      const ct = tenantData && tenantData.contactToestemming;
+      const tekst = (stand === "vinkje" || stand === "optioneel") && ct && ct.tekst ? ct.tekst : akkoordOrigineel;
+      if (akkoordSpan.firstChild && akkoordSpan.firstChild.nodeType === 3) {
+        akkoordSpan.firstChild.nodeValue = tekst + (akkoordSpan.childNodes.length > 1 ? " " : "");
+      }
     }
     function vragenAan() {
       return Boolean(tenantData && tenantData.rapportVragen && typeof tenantData.rapportVragen === "object");
@@ -1056,12 +1086,23 @@
     // vastgelegde instemming. Lukt het ophalen niet, dan verandert er dus niets aan
     // wat de bezoeker kan: het formulier blijft werken.
     let akkoordVak = null;
+    let akkoordSpan = null;
+    let akkoordOrigineel = "";
     (async function plaatsToestemming() {
       try {
         const tenant = await haalTenant();
         // De naam van de partner komt uit diezelfde gegevens. Stond het venster al
         // open voordat ze binnen waren, dan stond er "onze partner"; nu niet meer.
         if (adviesModus || (vragenAan() && vragenBron(huidigeBron))) pasTekstenAan(huidigeBron);
+        // De zin "met het versturen geeft u ... toestemming" boven de knoppen (23-12-2026).
+        if (!form.querySelector("[data-contact-verklaring]")) {
+          const verklaring = document.createElement("p");
+          verklaring.setAttribute("data-contact-verklaring", "");
+          verklaring.style.cssText = "margin:.75rem 0;padding:.6rem .75rem;border-left:3px solid currentColor;background:rgba(0,0,0,.04);font-size:.9rem;font-weight:600;line-height:1.4;display:none;";
+          const actiesV = (submitBtn && submitBtn.closest(".contactModal__actions")) || null;
+          if (actiesV && actiesV.parentNode) actiesV.parentNode.insertBefore(verklaring, actiesV);
+          else form.appendChild(verklaring);
+        }
         const tekst = tenant && tenant.lead && tenant.lead.tekst;
         if (!tekst || form.querySelector("[data-contact-akkoord]")) {
           if (modal.classList.contains("is-open")) zetStand(huidigeBron);
@@ -1106,6 +1147,8 @@
         // ("... zie de privacyverklaring. (optioneel) Privacyverklaring"), en
         // dat leest als een voetnoot in plaats van als de kern.
         const tekstMetHint = `Optioneel: ${tekst.charAt(0).toLowerCase()}${tekst.slice(1)}`;
+        akkoordOrigineel = tekstMetHint;
+        akkoordSpan = span;
         span.textContent = tekstMetHint;
         if (tenant.lead.privacyUrl) {
           span.textContent = tekstMetHint + " ";
@@ -1181,6 +1224,12 @@
         data.wensen = wensen;
         data.akkoord = wensen.expertGesprek === "ja" || wensen.offertes === "ja";
       }
+      // Toestemming voor contact (23-12-2026): versturen is akkoord bij de verklaring; bij een
+      // vinkje telt het vinkje (ja op offertes blijft ook gelden).
+      const ctStand = toestemmingStand(huidigeBron);
+      const vinkjeAan = Boolean(akkoordVak && akkoordVak.checked);
+      if (ctStand === "verklaring") data.akkoord = true;
+      else if (ctStand) data.akkoord = vinkjeAan || data.akkoord === true;
 
       // DE POORT MELDT ZICHZELF.
       //
@@ -1213,6 +1262,7 @@
         if (vraagZichtbaar("scenario") && !wensen.scenario) missing.push("voorkeursscenario");
         if (vraagZichtbaar("offerteKeuze") && !wensen.scenario) missing.push("het scenario voor de offerte");
       }
+      if (ctStand === "vinkje" && akkoordVak && !vinkjeAan) missing.push("het vinkje voor de toestemming van de klant");
       if (missing.length) {
         if (errorBox) {
           errorBox.textContent = "Controleer de volgende velden: " + missing.join(", ") + ".";
@@ -1259,7 +1309,7 @@
         // het laatste stukje van deze lijst bleef na het versturen een
         // aanvinkbaar vakje onder de bedankregel staan -- een keuze die niets
         // meer doet, bij een aanvraag die al verstuurd is.
-        $$(modal, ".contactModal__sectionLabel, .contactModal__grid, .contactModal__field, .contactModal__actions, [data-contact-akkoord-rij], [data-rapport-vragen]").forEach(function (el) {
+        $$(modal, ".contactModal__sectionLabel, .contactModal__grid, .contactModal__field, .contactModal__actions, [data-contact-akkoord-rij], [data-contact-verklaring], [data-rapport-vragen]").forEach(function (el) {
           el.style.display = "none";
         });
         // Also collapse the lead paragraph so the modal feels resolved.
