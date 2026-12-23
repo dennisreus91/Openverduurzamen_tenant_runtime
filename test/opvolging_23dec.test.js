@@ -98,3 +98,19 @@ test("buiten de lijst geldt het oude formulier: naam en telefoon verplicht", asy
   });
   assert.notEqual(o.status, 400);
 });
+
+test("rapportVragen als object: per knop de vragen (Softbee zonder de rapportvraag)", async (t) => {
+  const v = { scenario_keuze: ["offertes", "scenario"], offerte_aanvraag: ["offerteKeuze"] };
+  assert.equal(rapportVragenAan({ features: { rapportVragen: v } }), true);
+  assert.equal(rapportVragenAan({ features: { rapportVragen: {} } }), false);
+  assert.deepEqual(rapportVragenBronnen({ features: { rapportVragen: v } }), ["scenario_keuze", "offerte_aanvraag"]);
+  const d = await (await (await tenant(t, { features: { rapportVragen: v } })).haal("/api/tenant")).json();
+  assert.deepEqual(d.rapportVragen.perBron, v);
+  assert.deepEqual(d.rapportVragen.bronnen, ["scenario_keuze", "offerte_aanvraag"]);
+  assert.match(MODAL, /const welke = Array\.isArray\(eigen\) \? eigen : \(VRAGEN_PER_BRON\[source\] \|\| \[\]\);/);
+});
+
+test("zonder rapportvraag noemt de uitleg bij Kies dit scenario alleen de offertes", () => {
+  assert.match(MODAL, /vraagtRapport\(source\)\s*\? "Geef aan of u het volledige rapport/);
+  assert.match(MODAL, /: "Geef aan of u offertes wilt\."\)/);
+});

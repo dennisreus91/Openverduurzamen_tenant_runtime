@@ -554,7 +554,9 @@
         const uitleg = opv && opv.uitleg ? " " + escapeHtml(opv.uitleg) : "";
         if (titleEl) titleEl.textContent = scenarioModus ? "Uw gekozen scenario" : "Offertes aanvragen";
         if (leadEl) leadEl.innerHTML = (scenarioModus
-          ? "Het scenario dat u koos staat hieronder ingevuld. Geef aan of u het volledige rapport met alle details wilt ontvangen en of u offertes wilt."
+          ? "Het scenario dat u koos staat hieronder ingevuld. " + (vraagtRapport(source)
+            ? "Geef aan of u het volledige rapport met alle details wilt ontvangen en of u offertes wilt."
+            : "Geef aan of u offertes wilt.")
           : "Kies een of meer scenario's waarvoor u een offerte wilt; de offerte wordt op basis van het hele scenario opgemaakt. Uw aanvraag gaat naar " + escapeHtml(wie) + "; zij nemen contact met u op over de offertes.") + uitleg;
         if (successBox) successBox.textContent = scenarioModus
           ? "Dank u wel. Uw keuze is ontvangen."
@@ -635,6 +637,11 @@
       return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) {
         return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
       });
+    }
+    // Staat de vraag naar het volledige rapport bij deze knop? Niet als de tenant hem weglaat (perBron).
+    function vraagtRapport(source) {
+      const eigen = tenantData && tenantData.rapportVragen && tenantData.rapportVragen.perBron && tenantData.rapportVragen.perBron[source];
+      return Array.isArray(eigen) ? eigen.indexOf("rapport") >= 0 : (VRAGEN_PER_BRON[source] || []).indexOf("rapport") >= 0;
     }
     function vragenAan() {
       return Boolean(tenantData && tenantData.rapportVragen && typeof tenantData.rapportVragen === "object");
@@ -983,7 +990,9 @@
       const aan = vragenAan() && vragenBron(source);
       if (aan) {
         maakVragenBlok();
-        const welke = VRAGEN_PER_BRON[source] || [];
+        // Een tenant kan per knop zelf kiezen welke vragen er staan (rapportVragen.perBron).
+        const eigen = tenantData.rapportVragen.perBron && tenantData.rapportVragen.perBron[source];
+        const welke = Array.isArray(eigen) ? eigen : (VRAGEN_PER_BRON[source] || []);
         $$(vragenBlok, "[data-vraag]").forEach(function (el) {
           el.style.display = welke.indexOf(el.getAttribute("data-vraag")) >= 0 ? "" : "none";
         });
