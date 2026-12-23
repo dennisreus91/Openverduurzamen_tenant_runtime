@@ -46,7 +46,7 @@ import { centraalAan, kiesTeMelden, meldBestelling, meldLead, meldPostcode } fro
 import { rapportprofiel } from "./lib/rapportprofiel.js";
 import { legPostcodeVast, leesPostcodes, postcodeOverzicht, alsCsv, normaliseerPostcode } from "./lib/postcode_log.js";
 import { telGebeurtenis, leesTelling, maandOverzicht, maandOverzichtCsv, maakDoneWaarnemer } from "./lib/maandtelling.js";
-import { rapportVragenAan, rapportVragen, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen, gesprekInDienstAan } from "./lib/rapport_wensen.js";
+import { rapportVragenAan, rapportVragen, rapportVragenBronnen, opvolging, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen, gesprekInDienstAan } from "./lib/rapport_wensen.js";
 import { uniformeLeadTitel } from "./lib/lead_titel.js";
 import {
   getCurrentMonthUsage,
@@ -59,6 +59,7 @@ import {
   verhoogDagteller,
   verhoogAccountteller,
 } from "./lib/internal_quota.js";
+import { leesOpvolgpartners, opvolgpartnerVoor, configVoorPartner } from "./lib/opvolgpartners.js";
 import { leesBestedingsruimteGebruikers, leesBestedingsruimteUit, bestedingsruimteAan, bestedingsruimteVoorIedereen } from "./lib/bestedingsruimte_gebruikers.js";
 import { leesGastlogins, teltSnel, teltVolledig, teltUitleg, limietTekst, tegoedStand, volgendeMaandTekst } from "./lib/gastlogins.js";
 import { maakSnelheidsgrens } from "./lib/snelheidsgrens.js";
@@ -704,6 +705,8 @@ export function createTenantApp(config) {
   // Render is een herstart. In de log alleen het aantal: de namen staan al bij
   // de gastlogins, en het vaste account hoort daar niet bij.
   const bestedingsruimteGebruikers = leesBestedingsruimteGebruikers();
+  // Per inlog een andere opvolgpartij (OPVOLGPARTNERS in Render, lib/opvolgpartners.js).
+  const opvolgpartners = leesOpvolgpartners();
   const bestedingsruimteIedereen = bestedingsruimteVoorIedereen();
   const bestedingsruimteUit = leesBestedingsruimteUit();
   if (bestedingsruimteIedereen) {
@@ -977,6 +980,9 @@ export function createTenantApp(config) {
         // wie op BESTEDINGSRUIMTE_UIT staat. Anders geldt de tenantconfig
         // (bij alle tenants nu: niets, dus uit).
         if (bestedingsruimteAan(inlognaam, { iedereen: bestedingsruimteIedereen, gebruikers: bestedingsruimteGebruikers, uit: bestedingsruimteUit })) r.bestedingsruimte = true;
+        // Een andere opvolgpartij voor deze inlog: haar naam in het rapport (OPVOLGPARTNERS).
+        const partner = opvolgpartnerVoor(inlognaam, opvolgpartners);
+        if (partner) r.adviesPartner = partner.naam;
         return r;
       })(),
     };
@@ -2691,7 +2697,10 @@ export function createTenantApp(config) {
     return res.json({ tenant: config.id, niveau, aantal: rijen.length, postcodes: rijen });
   });
 
-  app.get("/api/tenant", (req, res) => res.json({
+  app.get("/api/tenant", (req, res) => {
+    // De config zoals hij voor deze inlog geldt (OPVOLGPARTNERS): andere opvolgpartij of de standaard.
+    const pcfg = configVoorPartner(config, opvolgpartnerVoor(readInternalSession(req)?.email || null, opvolgpartners));
+    return res.json({
     id: config.id,
     // Moet de pagina de gegevenspoort tonen? Twee dingen bij elkaar: staat hij aan voor
     // deze tenant, en is de bezoeker geen ingelogde adviseur. Die tweede voorwaarde hoort
@@ -2706,10 +2715,13 @@ export function createTenantApp(config) {
     lead: leadToestemming(),
     // De naam waarmee het contactvenster de adviesaanvraag aankondigt. Stond
     // hardgecodeerd in de kopie van De Energie Raadgever.
-    adviesPartner: String(config.report?.adviesPartner || config.brand?.name || "").trim(),
+    adviesPartner: String(pcfg.report?.adviesPartner || config.brand?.name || "").trim(),
     // De vragen bij de download en de aanvraag (lib/rapport_wensen.js), of false. Het
     // venster zet ze neer in plaats van het losse toestemmingsvinkje.
     rapportVragen: rapportVragenAan(config) ? rapportVragen(config) : false,
+    // Wie het advies opvolgt bij "Kies dit scenario" en "Offertes aanvragen", als dat niet het
+    // merk is (tenantconfig `opvolging`, 23 december 2026). Of null.
+    opvolging: opvolging(pcfg),
     // De vraag naar een specifieke maatregel (assets/maatregelkeuze.js). Aan met
     // report.maatregelKeuze; de rekenregel zelf zit in de report-api
     // (lib/voorkeursmaatregel.js), die dezelfde vlag via het rapportprofiel krijgt.
@@ -2730,7 +2742,8 @@ export function createTenantApp(config) {
         uit: bestedingsruimteUit,
       }),
     product: { name: config.product?.name || "", priceEur: Number(config.payment?.priceEur || 30) },
-  }));
+    });
+  });
 
   app.post("/api/full/lookup-address", async (req, res) => {
     try {
@@ -3869,11 +3882,20 @@ export function createTenantApp(config) {
       // De antwoorden op de vragen bij download en aanvraag (features.rapportVragen). Met
       // die vragen aan is er geen los vinkje meer: ja op het expertgesprek of op offertes
       // IS de vraag om contact. Zie lib/rapport_wensen.js.
-      const wensen = rapportVragenAan(config) ? leesRapportWensen(body.wensen) : null;
+      // Met de vragen beperkt tot een paar knoppen tellen alleen de antwoorden van die knoppen.
+      const vragenBronnen = rapportVragenBronnen(config);
+      const wensen = rapportVragenAan(config) && (!vragenBronnen || vragenBronnen.includes(sourcePage))
+        ? leesRapportWensen(body.wensen)
+        : null;
       // Het gesprek als onderdeel van de dienst (lib/rapport_wensen.js): de antwoorden blijven
       // ja/nee, maar leadmail, toestemmingstekst en centrale database noemen de grondslag.
       if (wensen && gesprekInDienstAan(config)) wensen.gesprekInDienst = true;
       const akkoord = wensen ? toestemmingUitWensen(wensen) : body.akkoord === true;
+      // EEN ANDERE OPVOLGPARTIJ VOOR DEZE INLOG (OPVOLGPARTNERS, lib/opvolgpartners.js): met
+      // toestemming gaat de lead naar haar adressen en noemt de mail haar naam. Zonder
+      // toestemming blijft hij bij de tenant zelf (LEAD_EMAIL), net als bij de standaardpartner.
+      const leadPartner = opvolgpartnerVoor(readInternalSession(req)?.email || null, opvolgpartners);
+      const leadConfig = configVoorPartner(config, leadPartner);
 
       const errors = [];
       // MET DE RAPPORTVRAGEN: EEN OPTIONELE NAAM, EN HET TELEFOONNUMMER ALLEEN BIJ JA OP HET
@@ -3992,7 +4014,7 @@ export function createTenantApp(config) {
         // bijlage -- staat daarom buiten de if: een kale mail zonder adres is
         // voor de tenant onbruikbaar.
         mailOverrides = adviesAanvraagMail({
-          config, firstName, lastName, adres: addr,
+          config: leadConfig, firstName, lastName, adres: addr,
           soort: String(ctxIn.soort || "").trim() || "advies",
           akkoord,
         });
@@ -4232,7 +4254,9 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
         wensen,
         ...(mailOverrides
           ? { to: mailOverrides.to, subject: mailOverrides.subject, heading: mailOverrides.heading, intro: mailOverrides.intro }
-          : {}),
+          : leadPartner && akkoord
+            ? { to: leadPartner.leadEmail.join(",") }
+            : {}),
         ...(geenContactGewenst
           ? {
               subject: `Rapport ${sourcePage === "snel_rapport_download" ? "gedownload" : "aangevraagd"}, geen contact gewenst — ${[firstName, lastName].filter(Boolean).join(" ") || email}`,
