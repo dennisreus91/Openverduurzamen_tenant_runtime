@@ -46,7 +46,7 @@ import { centraalAan, kiesTeMelden, meldBestelling, meldLead, meldPostcode } fro
 import { rapportprofiel } from "./lib/rapportprofiel.js";
 import { legPostcodeVast, leesPostcodes, postcodeOverzicht, alsCsv, normaliseerPostcode } from "./lib/postcode_log.js";
 import { telGebeurtenis, leesTelling, maandOverzicht, maandOverzichtCsv, maakDoneWaarnemer } from "./lib/maandtelling.js";
-import { rapportVragenAan, rapportVragen, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen, gesprekInDienstAan } from "./lib/rapport_wensen.js";
+import { rapportVragenAan, rapportVragen, rapportVragenBronnen, opvolging, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen, gesprekInDienstAan } from "./lib/rapport_wensen.js";
 import { uniformeLeadTitel } from "./lib/lead_titel.js";
 import {
   getCurrentMonthUsage,
@@ -2710,6 +2710,9 @@ export function createTenantApp(config) {
     // De vragen bij de download en de aanvraag (lib/rapport_wensen.js), of false. Het
     // venster zet ze neer in plaats van het losse toestemmingsvinkje.
     rapportVragen: rapportVragenAan(config) ? rapportVragen(config) : false,
+    // Wie het advies opvolgt bij "Kies dit scenario" en "Offertes aanvragen", als dat niet het
+    // merk is (tenantconfig `opvolging`, 23 december 2026). Of null.
+    opvolging: opvolging(config),
     // De vraag naar een specifieke maatregel (assets/maatregelkeuze.js). Aan met
     // report.maatregelKeuze; de rekenregel zelf zit in de report-api
     // (lib/voorkeursmaatregel.js), die dezelfde vlag via het rapportprofiel krijgt.
@@ -3869,7 +3872,11 @@ export function createTenantApp(config) {
       // De antwoorden op de vragen bij download en aanvraag (features.rapportVragen). Met
       // die vragen aan is er geen los vinkje meer: ja op het expertgesprek of op offertes
       // IS de vraag om contact. Zie lib/rapport_wensen.js.
-      const wensen = rapportVragenAan(config) ? leesRapportWensen(body.wensen) : null;
+      // Met de vragen beperkt tot een paar knoppen tellen alleen de antwoorden van die knoppen.
+      const vragenBronnen = rapportVragenBronnen(config);
+      const wensen = rapportVragenAan(config) && (!vragenBronnen || vragenBronnen.includes(sourcePage))
+        ? leesRapportWensen(body.wensen)
+        : null;
       // Het gesprek als onderdeel van de dienst (lib/rapport_wensen.js): de antwoorden blijven
       // ja/nee, maar leadmail, toestemmingstekst en centrale database noemen de grondslag.
       if (wensen && gesprekInDienstAan(config)) wensen.gesprekInDienst = true;

@@ -518,7 +518,7 @@
       const partner = (tenantData && tenantData.adviesPartner) || "onze partner";
       // Met de rapportvragen aan klopt "zet dan het vinkje" niet meer: dan zijn het de
       // vragen in het venster zelf. Zie lib/rapport_wensen.js.
-      const metVragen = vragenAan() && (downloadModus || rapportModus || scenarioModus || offerteModus);
+      const metVragen = vragenAan() && vragenBron(source) && (downloadModus || rapportModus || scenarioModus || offerteModus);
       // Het merk op de pagina, niet de opvolgpartner: met de vragen aan gaan de gegevens
       // altijd naar de tenant zelf (besluit Dennis, 20 november 2026).
       const merk = (tenantData && tenantData.brand && tenantData.brand.name) || "ons";
@@ -543,14 +543,22 @@
         return;
       }
       // "KIES DIT SCENARIO" EN "OFFERTES AANVRAGEN" (Dennis, 20 december 2026).
+      //
+      // DE OPVOLGPARTIJ (Dennis, 23 december 2026): bij DER en Softbee pakt niet het merk op de
+      // pagina het advies op, maar een partner (standaard de WoonWijzerWinkel). Die naam en een
+      // uitleg dat het optioneel is komen uit /api/tenant (`opvolging` in de tenantconfig).
+      // Zonder die regel blijft het merk, zoals bij de WoonWijzerWinkel zelf.
       if (scenarioModus || offerteModus) {
+        const opv = (tenantData && tenantData.opvolging) || null;
+        const wie = (opv && opv.partner) || merk;
+        const uitleg = opv && opv.uitleg ? " " + escapeHtml(opv.uitleg) : "";
         if (titleEl) titleEl.textContent = scenarioModus ? "Uw gekozen scenario" : "Offertes aanvragen";
-        if (leadEl) leadEl.innerHTML = scenarioModus
+        if (leadEl) leadEl.innerHTML = (scenarioModus
           ? "Het scenario dat u koos staat hieronder ingevuld. Geef aan of u het volledige rapport met alle details wilt ontvangen en of u offertes wilt."
-          : "Kies een of meer scenario's waarvoor u een offerte wilt; de offerte wordt op basis van het hele scenario opgemaakt. Uw aanvraag gaat naar " + merk + "; zij nemen contact met u op over de offertes.";
+          : "Kies een of meer scenario's waarvoor u een offerte wilt; de offerte wordt op basis van het hele scenario opgemaakt. Uw aanvraag gaat naar " + escapeHtml(wie) + "; zij nemen contact met u op over de offertes.") + uitleg;
         if (successBox) successBox.textContent = scenarioModus
           ? "Dank u wel. Uw keuze is ontvangen."
-          : "Dank u wel. Uw offerteaanvraag is ontvangen; " + merk + " neemt contact met u op.";
+          : "Dank u wel. Uw offerteaanvraag is ontvangen; " + wie + " neemt contact met u op.";
         if (submitBtn) submitBtn.textContent = scenarioModus ? "Versturen" : "Offertes aanvragen";
         return;
       }
@@ -623,10 +631,20 @@
     // Alleen als de tenant `features.rapportVragen` aanzet; de teksten komen dan uit
     // /api/tenant (lib/rapport_wensen.js), zodat venster en leadmail dezelfde vraag noemen.
 
+    function escapeHtml(t) {
+      return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      });
+    }
     function vragenAan() {
       return Boolean(tenantData && tenantData.rapportVragen && typeof tenantData.rapportVragen === "object");
     }
+    // Een tenant kan de vragen tot een paar knoppen beperken (features.rapportVragen als lijst,
+    // 23 december 2026): DER en Softbee krijgen ze alleen bij "Kies dit scenario" en "Offertes
+    // aanvragen"; hun bestelling of aanvraag van het volledige rapport blijft zoals hij was.
     function vragenBron(source) {
+      const bronnen = tenantData && tenantData.rapportVragen && tenantData.rapportVragen.bronnen;
+      if (Array.isArray(bronnen) && bronnen.indexOf(source) < 0) return false;
       return Boolean(VRAGEN_PER_BRON[source]);
     }
     // WELKE VRAGEN BIJ WELKE KNOP (Dennis, 20 december 2026).
