@@ -163,7 +163,6 @@
       })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || "De betaling kon niet worden gestart."); return d; }); })
         .then(function (d) {
-          bewaar({ id: d.id, t: d.token });
           if (popup && !popup.closed) {
             popup.location.href = d.checkout_url;
           } else if (ingebed()) {
@@ -195,6 +194,18 @@
 
   function escapeHtml(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
+  }
+
+  // De url terug naar het begin zetten zodra het advies er staat: verversen toont het dan niet opnieuw.
+  function schoonAdres() {
+    try { sessionStorage.removeItem(OPSLAG); } catch (_) {}
+    try {
+      var u = new URL(window.location.href);
+      if (!u.searchParams.has("advies")) return;
+      u.searchParams.delete("advies");
+      u.searchParams.delete("t");
+      window.history.replaceState(null, "", u.pathname + (u.search || "") + u.hash);
+    } catch (_) {}
   }
 
   function bewaar(o) {
@@ -245,6 +256,7 @@
           if (!v) return melding("Dit advies is niet gevonden.", true);
           if (v.status === "klaar") {
             weg();
+            schoonAdres();
             onRapport(v);
             onthoudGegevens(v);
             meldLead(ref, v);
@@ -307,8 +319,8 @@
       if (!aan) return false;
       var p = new URLSearchParams(window.location.search);
       var ref = p.get("advies") && p.get("t") ? { id: p.get("advies"), t: p.get("t") } : null;
-      if (ref) bewaar(ref);
-      else ref = bewaard();
+      // Alleen terug uit Mollie (advies + t in de url). Opnieuw openen of verversen begint
+      // weer bij het begin, net als de gewone tool (Dennis 23-12); het advies staat in de mail.
       if (!ref) return false;
       wacht(ref, opties.onRapport);
       return true;
