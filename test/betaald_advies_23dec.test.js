@@ -208,12 +208,13 @@ test("op het adres van de variant weigert /api/mid/stream zonder betaling", asyn
   assert.equal(s.api.aanroepen, 0, "de report-api is niet aangeroepen");
 });
 
-test("de betaalstap vraagt naam, e-mail, telefoon en akkoord voorwaarden (geen afstand herroepingsrecht, 3.59.4)", async (t) => {
+test("de betaalstap: alleen e-mail en akkoord voorwaarden verplicht (3.59.4/3.59.5)", async (t) => {
   const s = await opzet(t);
   const res = await s.post(s.variant, "/api/mid/betaling", { invoer: INVOER, klant: { email: "x" } });
   assert.equal(res.status, 400);
   const { field_errors } = await res.json();
-  for (const v of ["voornaam", "achternaam", "email", "telefoon", "akkoord_voorwaarden"]) assert.ok(field_errors[v], v);
+  for (const v of ["email", "akkoord_voorwaarden"]) assert.ok(field_errors[v], v);
+  for (const v of ["voornaam", "achternaam", "telefoon"]) assert.equal(field_errors[v], undefined, v);
   assert.equal(field_errors.akkoord_levering, undefined);
   const poort = fs.readFileSync(new URL("../assets/betaalpoort.js", import.meta.url), "utf8");
   assert.doesNotMatch(poort, /herroepingsrecht|akkoord_levering/);
@@ -357,4 +358,21 @@ test("betaalknop: hover in tenantstijl, geen 'Niet verplicht'-zin (3.59.4)", () 
   const poort = fs.readFileSync(new URL("../assets/betaalpoort.js", import.meta.url), "utf8");
   assert.match(poort, /\.ovBetaalKnop:hover:not\(:disabled\)\{background:var\(--brand-active,/);
   assert.doesNotMatch(poort, /Niet verplicht/);
+});
+
+test("introtekst betaalvenster volgens Dennis (3.59.5)", () => {
+  const poort = fs.readFileSync(new URL("../assets/betaalpoort.js", import.meta.url), "utf8");
+  assert.match(poort, /met investering, subsidie, rendement en het nieuwe energielabel\. Na betaling ziet u het direct en krijgt u het ook per e-mail\."/);
+  assert.doesNotMatch(poort, /offertes vraagt u daarna gratis aan/);
+});
+
+test("betalen kan met alleen een e-mailadres; lead daarna zonder naam of telefoon (3.59.5)", async (t) => {
+  const s = await opzet(t);
+  const res = await s.post(s.variant, "/api/mid/betaling", { ...AANVRAAG, klant: { email: "alleen@example.nl" }, contact_gewenst: true });
+  assert.equal(res.status, 200);
+  const index = fs.readFileSync(new URL("../index.js", import.meta.url), "utf8");
+  assert.match(index, /const telefoonVerplicht = !betaaldAdvies && /);
+  const poort = fs.readFileSync(new URL("../assets/betaalpoort.js", import.meta.url), "utf8");
+  assert.match(poort, /veld\("naam", "Naam \(optioneel\)"/);
+  assert.doesNotMatch(poort, /Achternaam/);
 });

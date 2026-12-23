@@ -100,10 +100,10 @@
         style: "width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;margin-top:4px;" });
       return { inp: inp, blok: el("label", { style: "display:block;margin:0 0 10px;font-weight:600;font-size:14px;" }, [label, inp]) };
     };
-    var vn = veld("voornaam", "Voornaam", "text", "given-name");
-    var an = veld("achternaam", "Achternaam", "text", "family-name");
+    // Alleen het e-mailadres is verplicht (Dennis 23-12): daar komt het advies naartoe.
+    var vn = veld("naam", "Naam (optioneel)", "text", "name");
     var em = veld("email", "E-mailadres", "email", "email");
-    var tel = veld("telefoon", "Telefoonnummer", "tel", "tel");
+    var tel = veld("telefoon", "Telefoonnummer (optioneel)", "tel", "tel");
 
     var vinkje = function (naam, html, verplicht) {
       // Eigen maten met !important: de pagina van de tenant geeft elk invoerveld de volle breedte.
@@ -123,13 +123,12 @@
 
     var form = el("form", { novalidate: "novalidate" }, [
       el("h2", { id: "ovBetaalTitel", style: "margin:0 0 6px;font-size:20px;" }, ["Uw persoonlijke verduurzamingsadvies"]),
-      el("p", { style: "margin:0 0 14px;color:#334155;" }, ["Uw advies staat klaar om berekend te worden: de scenario's om uw woning te verduurzamen, met investering, subsidie, besparing en het nieuwe energielabel. Na betaling ziet u het direct en krijgt u het ook per e-mail. Het volledige rapport en offertes vraagt u daarna gratis aan."]),
+      el("p", { style: "margin:0 0 14px;color:#334155;" }, ["Uw advies staat klaar om berekend te worden: de scenario's om uw woning te verduurzamen, met investering, subsidie, rendement en het nieuwe energielabel. Na betaling ziet u het direct en krijgt u het ook per e-mail."]),
       el("div", { style: "display:flex;justify-content:space-between;align-items:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin:0 0 14px;" }, [
         el("span", { text: b.omschrijving || "Persoonlijk verduurzamingsadvies" }),
         el("strong", { text: euro(b.priceEur) + " incl. btw" }),
       ]),
-      el("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:0 10px;" }, [vn.blok, an.blok]),
-      em.blok, tel.blok, vw.blok, ct.blok, fout, knop, terug,
+      vn.blok, em.blok, tel.blok, vw.blok, ct.blok, fout, knop, terug,
       el("p", { style: "margin:10px 0 0;font-size:12px;color:#64748b;text-align:center;" }, ["Veilig betalen via Mollie (iDEAL, Bancontact, creditcard)."]),
     ]);
     kaart.appendChild(form);
@@ -140,11 +139,10 @@
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       fout.style.display = "none";
-      var klant = { voornaam: vn.inp.value.trim(), achternaam: an.inp.value.trim(), email: em.inp.value.trim(), telefoon: tel.inp.value.trim() };
+      var klant = { voornaam: vn.inp.value.trim(), achternaam: "", email: em.inp.value.trim(), telefoon: tel.inp.value.trim() };
       var mis = [];
-      if (!klant.voornaam || !klant.achternaam) mis.push("uw naam");
       if (!/^\S+@\S+\.\S+$/.test(klant.email)) mis.push("een geldig e-mailadres");
-      if (klant.telefoon.replace(/\D/g, "").length < 6) mis.push("een geldig telefoonnummer");
+      if (klant.telefoon && klant.telefoon.replace(/\D/g, "").length < 6) mis.push("een geldig telefoonnummer");
       if (!vw.cb.checked) mis.push("akkoord met de voorwaarden");
       if (mis.length) {
         fout.textContent = "Vul " + mis.join(", ") + " in.";
