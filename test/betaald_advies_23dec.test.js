@@ -376,3 +376,10 @@ test("betalen kan met alleen een e-mailadres; lead daarna zonder naam of telefoo
   assert.match(poort, /veld\("naam", "Naam \(optioneel\)"/);
   assert.doesNotMatch(poort, /Achternaam/);
 });
+
+test("hervatten alleen vanuit de Mollie-url; daarna wordt de url leeggemaakt (3.59.6)", () => {
+  const poort = fs.readFileSync(new URL("../assets/betaalpoort.js", import.meta.url), "utf8");
+  assert.doesNotMatch(poort, /ref = bewaard\(\)/);
+  assert.match(poort, /function schoonAdres\(\)/);
+  assert.match(poort, /weg\(\);\s*schoonAdres\(\);\s*onRapport\(v\);/);
+});
