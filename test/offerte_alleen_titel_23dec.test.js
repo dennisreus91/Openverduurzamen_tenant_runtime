@@ -29,3 +29,10 @@ test("23-12: elk aanvraagformulier begint bovenaan (scrollstand terug naar 0 bij
   const open = modal.slice(modal.indexOf("zetStand(source);"), modal.indexOf("notifyHeightChange();", modal.indexOf("zetStand(source);")));
   assert.match(open, /naarBoven\(\);[\s\S]*focus\(\{ preventScroll: true \}\); naarBoven\(\);/);
 });
+
+test("23-12: geen gespreksvraag meer bij het volledige rapport (en nergens anders)", () => {
+  const blok = modal.slice(modal.indexOf("const VRAGEN_PER_BRON = {"), modal.indexOf("};", modal.indexOf("const VRAGEN_PER_BRON = {")));
+  assert.match(blok, /volledig_rapport: \["offertes", "scenario"\]/);
+  assert.match(blok, /mid_report_full_cta: \["offertes", "scenario"\]/);
+  assert.doesNotMatch(blok, /"expert"/);
+});
