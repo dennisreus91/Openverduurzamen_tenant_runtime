@@ -168,7 +168,7 @@ const INVOER = {
   kanaal: "website",
 };
 const KLANT = { voornaam: "Jan", achternaam: "Jansen", email: "jan@voorbeeld.nl", telefoon: "0612345678" };
-const AANVRAAG = { invoer: INVOER, klant: KLANT, akkoord_voorwaarden: true, akkoord_levering: true, contact_gewenst: false };
+const AANVRAAG = { invoer: INVOER, klant: KLANT, akkoord_voorwaarden: true, contact_gewenst: false };
 
 async function wachtOp(s, ref, status) {
   for (let i = 0; i < 100; i++) {
@@ -208,12 +208,15 @@ test("op het adres van de variant weigert /api/mid/stream zonder betaling", asyn
   assert.equal(s.api.aanroepen, 0, "de report-api is niet aangeroepen");
 });
 
-test("de betaalstap vraagt naam, e-mail, telefoon en beide akkoorden", async (t) => {
+test("de betaalstap vraagt naam, e-mail, telefoon en akkoord voorwaarden (geen afstand herroepingsrecht, 3.59.4)", async (t) => {
   const s = await opzet(t);
   const res = await s.post(s.variant, "/api/mid/betaling", { invoer: INVOER, klant: { email: "x" } });
   assert.equal(res.status, 400);
   const { field_errors } = await res.json();
-  for (const v of ["voornaam", "achternaam", "email", "telefoon", "akkoord_voorwaarden", "akkoord_levering"]) assert.ok(field_errors[v], v);
+  for (const v of ["voornaam", "achternaam", "email", "telefoon", "akkoord_voorwaarden"]) assert.ok(field_errors[v], v);
+  assert.equal(field_errors.akkoord_levering, undefined);
+  const poort = fs.readFileSync(new URL("../assets/betaalpoort.js", import.meta.url), "utf8");
+  assert.doesNotMatch(poort, /herroepingsrecht|akkoord_levering/);
   assert.equal(Object.keys(s.mollie.betalingen).length, 0);
 });
 
@@ -348,4 +351,10 @@ test("PDFBolt één tegelijk: herhaling en dezelfde pdf voor de leadmail (3.59.3
   assert.match(index, /async function pdfMetHerhaling\(html, pogingen = 4\)/);
   assert.match(index, /adviesPdf\.set\(order\.id, belofte\);/);
   assert.match(index, /betaaldAdvies \? await pdfMetHerhaling\(standalone\) : await htmlToPdfBuffer\(standalone\)/);
+});
+
+test("betaalknop: hover in tenantstijl, geen 'Niet verplicht'-zin (3.59.4)", () => {
+  const poort = fs.readFileSync(new URL("../assets/betaalpoort.js", import.meta.url), "utf8");
+  assert.match(poort, /\.ovBetaalKnop:hover:not\(:disabled\)\{background:var\(--brand-active,/);
+  assert.doesNotMatch(poort, /Niet verplicht/);
 });

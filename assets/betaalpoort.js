@@ -48,6 +48,21 @@
     return "\u20ac\u00a0" + Number(n).toFixed(2).replace(".", ",");
   }
 
+  // Hover in de stijl van de tenant: zelfde knopkleur en donkere hoverkleur als de
+  // gewone knoppen (--brand-knop / --brand-active), met de merkkleur als terugval.
+  function knopStijl(kleur) {
+    if (document.getElementById("ovBetaalKnopStijl")) return;
+    var st = document.createElement("style");
+    st.id = "ovBetaalKnopStijl";
+    st.textContent =
+      ".ovBetaal .ovBetaalKnop{background:var(--brand-knop," + kleur + ");color:var(--brand-knop-inkt,#fff);transition:background .15s ease,transform .05s ease,box-shadow .15s ease}" +
+      ".ovBetaal .ovBetaalKnop:hover:not(:disabled){background:var(--brand-active," + kleur + ");box-shadow:0 4px 12px rgba(15,23,42,.18)}" +
+      ".ovBetaal .ovBetaalKnop:active:not(:disabled){transform:translateY(1px)}" +
+      ".ovBetaal .ovBetaalKnop:focus-visible{outline:2px solid var(--brand-knop," + kleur + ");outline-offset:2px}" +
+      ".ovBetaal .ovBetaalKnop:disabled{opacity:.7;cursor:wait}";
+    document.head.appendChild(st);
+  }
+
   function el(tag, attrs, kinderen) {
     var e = document.createElement(tag);
     Object.keys(attrs || {}).forEach(function (k) {
@@ -99,11 +114,11 @@
       return { cb: cb, blok: el("label", { style: "display:flex !important;align-items:flex-start;gap:0;margin:0 0 10px;font-size:14px;line-height:1.45;font-weight:400;" }, [cb, tekst]) };
     };
     var vw = vinkje("akkoord_voorwaarden", 'Ik ga akkoord met de <a href="' + voorwaarden + '" target="_blank" rel="noopener">algemene voorwaarden</a> en de <a href="' + privacy + '" target="_blank" rel="noopener">privacyverklaring</a>.', true);
-    var lv = vinkje("akkoord_levering", "Ik wil het advies direct na betaling ontvangen en weet dat ik daarmee afstand doe van mijn herroepingsrecht.", true);
-    var ct = vinkje("contact_gewenst", "Ja, " + escapeHtml(merk) + " mag contact met mij opnemen over mijn advies. (Niet verplicht: het advies en de rapporten krijgt u ook zonder contact.)", false);
+    var ct = vinkje("contact_gewenst", "Ja, " + escapeHtml(merk) + " mag contact met mij opnemen over mijn advies.", false);
 
     var fout = el("div", { role: "alert", style: "display:none;color:#b91c1c;font-size:14px;margin:6px 0 8px;" });
-    var knop = el("button", { type: "submit", style: "width:100%;padding:12px 14px;border:0;border-radius:10px;background:" + kleur + ";color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer;" }, ["Betaal " + euro(b.priceEur) + " en bekijk uw advies"]);
+    knopStijl(kleur);
+    var knop = el("button", { type: "submit", "class": "ovBetaalKnop", style: "width:100%;padding:12px 14px;border:0;border-radius:10px;font:600 16px system-ui,sans-serif;cursor:pointer;" }, ["Betaal " + euro(b.priceEur) + " en bekijk uw advies"]);
     var terug = el("button", { type: "button", style: "width:100%;margin-top:8px;padding:10px;border:0;background:none;color:#475569;font:inherit;cursor:pointer;text-decoration:underline;" }, ["Terug naar uw gegevens"]);
 
     var form = el("form", { novalidate: "novalidate" }, [
@@ -114,7 +129,7 @@
         el("strong", { text: euro(b.priceEur) + " incl. btw" }),
       ]),
       el("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:0 10px;" }, [vn.blok, an.blok]),
-      em.blok, tel.blok, vw.blok, lv.blok, ct.blok, fout, knop, terug,
+      em.blok, tel.blok, vw.blok, ct.blok, fout, knop, terug,
       el("p", { style: "margin:10px 0 0;font-size:12px;color:#64748b;text-align:center;" }, ["Veilig betalen via Mollie (iDEAL, Bancontact, creditcard)."]),
     ]);
     kaart.appendChild(form);
@@ -130,7 +145,7 @@
       if (!klant.voornaam || !klant.achternaam) mis.push("uw naam");
       if (!/^\S+@\S+\.\S+$/.test(klant.email)) mis.push("een geldig e-mailadres");
       if (klant.telefoon.replace(/\D/g, "").length < 6) mis.push("een geldig telefoonnummer");
-      if (!vw.cb.checked || !lv.cb.checked) mis.push("akkoord met de voorwaarden en directe levering");
+      if (!vw.cb.checked) mis.push("akkoord met de voorwaarden");
       if (mis.length) {
         fout.textContent = "Vul " + mis.join(", ") + " in.";
         fout.style.display = "block";
@@ -146,7 +161,7 @@
       fetch("/api/mid/betaling", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ invoer: invoer, klant: klant, akkoord_voorwaarden: true, akkoord_levering: true, contact_gewenst: ct.cb.checked }),
+        body: JSON.stringify({ invoer: invoer, klant: klant, akkoord_voorwaarden: true, contact_gewenst: ct.cb.checked }),
       })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || "De betaling kon niet worden gestart."); return d; }); })
         .then(function (d) {
@@ -156,7 +171,7 @@
           } else if (ingebed()) {
             // Geen nieuw venster toegestaan: een gewone link, die werkt altijd.
             kaart.innerHTML = "";
-            var link = el("a", { href: d.checkout_url, target: "_blank", rel: "noopener", style: "display:block;text-align:center;padding:12px;border-radius:10px;background:" + kleur + ";color:#fff;font-weight:600;text-decoration:none;" }, ["Open de betaalpagina"]);
+            var link = el("a", { href: d.checkout_url, target: "_blank", rel: "noopener", "class": "ovBetaalKnop", style: "display:block;text-align:center;padding:12px;border-radius:10px;font-weight:600;text-decoration:none;" }, ["Open de betaalpagina"]);
             kaart.appendChild(el("p", { text: "Uw browser opende de betaalpagina niet vanzelf." }));
             kaart.appendChild(link);
           } else {
