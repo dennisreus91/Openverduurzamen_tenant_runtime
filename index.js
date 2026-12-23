@@ -3230,10 +3230,9 @@ export function createTenantApp(config) {
         telefoon: String(b.klant?.telefoon || "").trim().slice(0, 40),
       };
       const fouten = {};
-      if (!klant.voornaam) fouten.voornaam = "Voornaam is verplicht.";
-      if (!klant.achternaam) fouten.achternaam = "Achternaam is verplicht.";
       if (!validateEmail(klant.email)) fouten.email = "Geldig e-mailadres is verplicht.";
-      if (klant.telefoon.replace(/\D/g, "").length < 6) fouten.telefoon = "Geldig telefoonnummer is verplicht.";
+      // Alleen het e-mailadres is verplicht (Dennis 23-12); een ingevuld telefoonnummer moet wel kloppen.
+      if (klant.telefoon && klant.telefoon.replace(/\D/g, "").length < 6) fouten.telefoon = "Het telefoonnummer is niet geldig.";
       if (b.akkoord_voorwaarden !== true) fouten.akkoord_voorwaarden = "Akkoord met de algemene voorwaarden is verplicht.";
       const invoer = b.invoer && typeof b.invoer === "object" ? { ...b.invoer } : null;
       delete invoer?.tenant;
@@ -4175,8 +4174,9 @@ export function createTenantApp(config) {
       // EXPERTGESPREK (feedback WoonWijzerWinkel, 24 november 2026). Wie alleen het rapport
       // wil, hoort geen telefoonnummer te hoeven geven; wie om een gesprek vraagt wel. Het
       // venster vraagt dan één naamveld, dat in firstName binnenkomt.
-      const naamVerplicht = !wensen;
-      const telefoonVerplicht = !wensen || wensen.expertGesprek === true;
+      // Bij een betaald advies is alleen het e-mailadres verplicht (Dennis 23-12).
+      const naamVerplicht = !wensen && !betaaldAdvies;
+      const telefoonVerplicht = !betaaldAdvies && (!wensen || wensen.expertGesprek === true);
       if (naamVerplicht && !firstName) errors.push("Voornaam is verplicht.");
       if (naamVerplicht && !lastName)  errors.push("Achternaam is verplicht.");
       if (!email || !/^\S+@\S+\.\S+$/.test(email)) errors.push("Geldig e-mailadres is verplicht.");
