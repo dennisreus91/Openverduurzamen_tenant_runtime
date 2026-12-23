@@ -168,8 +168,16 @@ test("de keuze staat vooraan, met de koopwoning-waarschuwing erbij", () => {
   );
   // Zonder deze zin vult een koper zijn eigen rekening in en rekent het
   // rapport met de woning waar hij nu woont.
-  assert.match(html, /wilt <strong>kopen<\/strong>/);
-  assert.match(html, /Kies dan de schatting/);
+  // 23-12-2026 (Dennis): de kopersregel staat nu in de uitleg bovenaan de sectie.
+  assert.match(html, /Gaat het om een woning die u wilt kopen\? Kies dan de schatting\./);
+});
+
+test("23-12: uitleg energierekening zonder 'bij de hand', kopersregel onderaan weg", () => {
+  const html = laad().blokHtml({ waarden: {} });
+  assert.match(html, /Wij rekenen met een schatting op basis van vergelijkbare woningen, of met uw eigen jaarverbruik\. Uw eigen cijfers zijn scherper: binnen een groep vergelijkbare woningen verschilt het gasverbruik een factor twee tot drie\. Gaat het om een woning die u wilt kopen\? Kies dan de schatting\./);
+  assert.doesNotMatch(html, /bij de hand hebt/);
+  assert.doesNotMatch(html, /hoort bij de woning waar u nu woont/);
+  assert.equal((html.match(/wilt kopen/g) || []).length, 1);
 });
 
 test("zonder keuze staat 'een schatting' aan, en zijn de eigen velden verborgen", () => {

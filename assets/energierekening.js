@@ -138,10 +138,6 @@
           );
         })
         .join("") +
-      '<p class="wizardHelp" style="margin-top:4px">' +
-      "Gaat het om een woning die u wilt <strong>kopen</strong>? Kies dan de schatting: uw eigen " +
-      "jaarverbruik hoort bij de woning waar u nu woont, niet bij deze." +
-      "</p>" +
       "</div>"
     );
   }
@@ -311,9 +307,11 @@
       (voorinvullen ? "" : '<span class="wizardSectionMeta">Optioneel</span>') +
       "</div>" +
       '<p class="wizardSectionHelp">' +
+      // Tekst Dennis 23-12-2026: de kopersregel staat hier, niet meer onder de keuze.
       "Wij rekenen met een schatting op basis van vergelijkbare woningen, of met uw eigen " +
-      "jaarverbruik als u dat bij de hand hebt. Uw eigen cijfers zijn scherper: binnen een " +
-      "groep vergelijkbare woningen verschilt het gasverbruik een factor twee tot drie." +
+      "jaarverbruik. Uw eigen cijfers zijn scherper: binnen een groep vergelijkbare woningen " +
+      "verschilt het gasverbruik een factor twee tot drie. Gaat het om een woning die u wilt " +
+      "kopen? Kies dan de schatting." +
       "</p>" +
       '<div class="wizardGrid">' +
       keuzeveld(d.verbruik_bron, uit) +
