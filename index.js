@@ -3235,7 +3235,6 @@ export function createTenantApp(config) {
       if (!validateEmail(klant.email)) fouten.email = "Geldig e-mailadres is verplicht.";
       if (klant.telefoon.replace(/\D/g, "").length < 6) fouten.telefoon = "Geldig telefoonnummer is verplicht.";
       if (b.akkoord_voorwaarden !== true) fouten.akkoord_voorwaarden = "Akkoord met de algemene voorwaarden is verplicht.";
-      if (b.akkoord_levering !== true) fouten.akkoord_levering = "Akkoord met directe levering is verplicht.";
       const invoer = b.invoer && typeof b.invoer === "object" ? { ...b.invoer } : null;
       delete invoer?.tenant;
       const address = normalizeAddressInput(invoer?.address || {});
