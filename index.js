@@ -3137,10 +3137,26 @@ export function createTenantApp(config) {
     return uit.html;
   }
 
+  // PDFBolt staat op een abonnement met EEN verzoek tegelijk (429 bij een tweede, gezien bij de
+  // live test op 23-12-2026: de klantmail en de leadmail vroegen tegelijk een pdf). Daarom
+  // probeert het betaalde advies het een paar keer, en hergebruikt de leadmail dezelfde pdf.
+  const adviesPdf = new Map();
+  async function pdfMetHerhaling(html, pogingen = 4) {
+    for (let i = 1; ; i++) {
+      try { return await htmlToPdfBuffer(html); } catch (e) {
+        if (i >= pogingen) throw e;
+        await new Promise((r) => setTimeout(r, 3000 * i));
+      }
+    }
+  }
+
   async function mailAdviesNaarKlant(order) {
     const adres = formatAddress(order.invoer?.address);
     const los = losRapportHtml({ adres, rapportHtml: order.rapport_html, tenantNaam: config?.brand?.name });
-    const pdf = await htmlToPdfBuffer(los);
+    const belofte = pdfMetHerhaling(los);
+    adviesPdf.set(order.id, belofte);
+    setTimeout(() => adviesPdf.delete(order.id), 30 * 60 * 1000).unref?.();
+    const pdf = await belofte;
     const naam = (adres || "advies").replace(/[^a-z0-9]+/gi, "_").slice(0, 60) || "advies";
     await sendSnelRapportEmail({ to: order.klant.email, pdfBuffer: pdf, filename: `verduurzamingsadvies_${naam}.pdf`, config, addressLine: adres, kanaal: "website" });
   }
@@ -4370,7 +4386,11 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
 </style>
 </head><body><div class="rapport">${rawHtml}</div></body></html>`;
           try {
-            const pdfBuffer = await htmlToPdfBuffer(standalone);
+            // Bij een betaald advies de pdf die de klant al kreeg (mailAdviesNaarKlant).
+            const klaar = betaaldAdvies && adviesPdf.has(betaaldAdvies.id)
+              ? await adviesPdf.get(betaaldAdvies.id).catch(() => null)
+              : null;
+            const pdfBuffer = klaar || (betaaldAdvies ? await pdfMetHerhaling(standalone) : await htmlToPdfBuffer(standalone));
             attachments.push({ filename: `mid_rapport_${fnameSafe}.pdf`, content: pdfBuffer });
           } catch (e) {
             // eslint-disable-next-line no-console
