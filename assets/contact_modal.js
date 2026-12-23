@@ -625,15 +625,17 @@
     }
     // WELKE VRAGEN BIJ WELKE KNOP (Dennis, 20 december 2026).
     // - Rapport mailen/downloaden: geen vrijblijvend gesprek meer, wel offertes en het voorkeursscenario.
-    // - Volledig rapport aanvragen: gesprek, offertes en scenario, zoals het was.
+    // - Volledig rapport aanvragen: offertes en scenario (gesprek weg sinds 23-12-2026).
     // - "Kies dit scenario": het gekozen scenario staat ingevuld; de vragen zijn of de bezoeker het
     //   volledige rapport wil ontvangen en of hij offertes wil.
     // - "Offertes aanvragen": de bezoeker kiest een of meer scenario's en kan per maatregel aan- of
     //   uitvinken waarvoor hij een offerte wil.
     const VRAGEN_PER_BRON = {
       snel_rapport_download: ["offertes", "scenario"],
-      volledig_rapport: ["expert", "offertes", "scenario"],
-      mid_report_full_cta: ["expert", "offertes", "scenario"],
+      // GEEN GESPREKSVRAAG MEER BIJ HET VOLLEDIGE RAPPORT (Dennis, 23 december 2026), net als
+      // bij de andere formulieren.
+      volledig_rapport: ["offertes", "scenario"],
+      mid_report_full_cta: ["offertes", "scenario"],
       scenario_keuze: ["rapport", "offertes", "scenario"],
       offerte_aanvraag: ["offerteKeuze"],
     };
