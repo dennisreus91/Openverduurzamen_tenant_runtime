@@ -240,10 +240,20 @@
       if (srcInput) srcInput.value = source || "";
       zetStand(source);
       plaatsInBeeld();
+      // ALTIJD BOVENAAN BEGINNEN (Dennis, 23 december 2026): het venster wordt hergebruikt en
+      // hield de scrollstand van het vorige formulier vast, waardoor een nieuw formulier onderaan
+      // opende. Zo leest de bezoeker eerst de uitleg.
+      naarBoven();
       // preventScroll: de focus mag de pagina eromheen niet naar de bovenkant van de
       // iframe laten springen; het venster staat al waar de bezoeker kijkt.
-      setTimeout(function () { (eersteZichtbareVeld() || submitBtn)?.focus({ preventScroll: true }); }, 30);
+      setTimeout(function () { (eersteZichtbareVeld() || submitBtn)?.focus({ preventScroll: true }); naarBoven(); }, 30);
       notifyHeightChange();
+    }
+    /** Het venster (en de overlay eromheen) terug naar de bovenkant. */
+    function naarBoven() {
+      modal.scrollTop = 0;
+      const d = $(modal, ".contactModal__dialog");
+      if (d) d.scrollTop = 0;
     }
     /** Het eerste veld dat de bezoeker werkelijk kan invullen; in stand 2 zijn ze dicht. */
     function eersteZichtbareVeld() {
@@ -531,7 +541,7 @@
         if (titleEl) titleEl.textContent = scenarioModus ? "Uw gekozen scenario" : "Offertes aanvragen";
         if (leadEl) leadEl.innerHTML = scenarioModus
           ? "Het scenario dat u koos staat hieronder ingevuld. Geef aan of u het volledige rapport met alle details wilt ontvangen en of u offertes wilt."
-          : "Kies het scenario waarvoor u een offerte wilt; de offerte wordt op basis van dat hele scenario opgemaakt. Uw aanvraag gaat naar " + merk + "; zij nemen contact met u op over de offertes.";
+          : "Kies een of meer scenario's waarvoor u een offerte wilt; de offerte wordt op basis van het hele scenario opgemaakt. Uw aanvraag gaat naar " + merk + "; zij nemen contact met u op over de offertes.";
         if (successBox) successBox.textContent = scenarioModus
           ? "Dank u wel. Uw keuze is ontvangen."
           : "Dank u wel. Uw offerteaanvraag is ontvangen; " + merk + " neemt contact met u op.";
@@ -677,7 +687,8 @@
         groep.setAttribute("data-offerte-scenario", String(i));
         groep.style.cssText = "display:flex;align-items:flex-start;gap:.6rem;padding:.6rem .75rem;border:1px solid rgba(0,0,0,.12);border-radius:8px;cursor:pointer;";
         const r = document.createElement("input");
-        r.type = "radio";
+        // MEERDERE SCENARIO'S (Dennis, 23 december 2026): vinkjes in plaats van keuzerondjes.
+        r.type = "checkbox";
         r.name = "offerteScenario";
         r.value = String(i);
         r.style.cssText = "width:18px;height:18px;margin:.15rem 0 0;flex:0 0 auto;";
@@ -840,13 +851,17 @@
       offerteKeuze.style.cssText = "display:flex;flex-direction:column;gap:.5rem;";
       const okKop = document.createElement("span");
       okKop.style.cssText = "font-size:.9rem;font-weight:600;line-height:1.4;";
-      okKop.textContent = (v.offerteKeuze || "Voor welk scenario wilt u een offerte ontvangen?") + " ";
+      okKop.textContent = (v.offerteKeuze || "Voor welke scenario's wilt u een offerte ontvangen?") + " ";
       const okSter = document.createElement("span");
       okSter.className = "contactModal__req";
       okSter.setAttribute("aria-hidden", "true");
       okSter.textContent = "*";
       okKop.appendChild(okSter);
       offerteKeuze.appendChild(okKop);
+      const okHulp = document.createElement("span");
+      okHulp.style.cssText = "display:block;font-size:.85rem;opacity:.75;line-height:1.4;margin:-.25rem 0 .25rem;";
+      okHulp.textContent = "U kunt meerdere scenario's aanvinken.";
+      offerteKeuze.appendChild(okHulp);
       const okLijst = document.createElement("div");
       okLijst.setAttribute("data-offerte-keuze-lijst", "");
       okLijst.style.cssText = "display:flex;flex-direction:column;gap:.5rem;";
@@ -976,12 +991,20 @@
       };
       if (vraagZichtbaar("rapport")) uit.rapport = gekozen("wensRapport");
       if (vraagZichtbaar("offerteKeuze")) {
-        const keuze = vragenBlok.querySelector("input[name='offerteScenario']:checked");
-        const d = keuze ? scenarioDetails()[Number(keuze.value)] : null;
-        uit.offertes = d ? "ja" : "";
-        uit.scenario = d ? d.naam : "";
-        // De maatregelen van het gekozen scenario gaan mee, zodat de offerte erop te maken is.
-        uit.maatregelen = d ? d.maatregelen.slice() : [];
+        // Meerdere scenario's mogen (23-12): namen gescheiden door "; " (rapport_wensen kent dat),
+        // de maatregelen van alle gekozen scenario's samen, zonder dubbele.
+        const details = scenarioDetails();
+        const gekozen = Array.prototype.slice
+          .call(vragenBlok.querySelectorAll("input[name='offerteScenario']:checked"))
+          .map(function (k) { return details[Number(k.value)]; })
+          .filter(Boolean);
+        uit.offertes = gekozen.length ? "ja" : "";
+        uit.scenario = gekozen.map(function (d) { return d.naam; }).join("; ");
+        // De maatregelen van de gekozen scenario's gaan mee, zodat de offerte erop te maken is.
+        uit.maatregelen = gekozen.reduce(function (alle, d) {
+          d.maatregelen.forEach(function (m) { if (alle.indexOf(m) < 0) alle.push(m); });
+          return alle;
+        }, []);
         uit.offerteAanvraag = true;
       }
       return uit;

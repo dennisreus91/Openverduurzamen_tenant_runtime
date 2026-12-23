@@ -66,3 +66,10 @@ test("bekende gegevens: verborgen naam- en telefoonveld blokkeren het versturen 
   assert.match(modal, /const kort = vragen;/);
   assert.match(modal, /if \(rij\) rij\.style\.display = !bekend \|\| !tel\.value \? "" : "none";/);
 });
+
+test("23-12: offerte voor meerdere scenario's, mailregels in het meervoud", () => {
+  const w = leesRapportWensen({ offerteAanvraag: true, scenario: "Scenario 1 – B → A; Scenario 3 – B → A+", maatregelen: ["Hybride warmtepomp", "Zonnepanelen"] });
+  const rijen = Object.fromEntries(wensenRijen(w));
+  assert.equal(rijen["Offerte voor scenario's"], "Scenario 1 – B → A; Scenario 3 – B → A+");
+  assert.equal(rijen["Maatregelen in die scenario's"], "Hybride warmtepomp, Zonnepanelen");
+});
