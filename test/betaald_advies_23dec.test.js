@@ -342,3 +342,10 @@ test("na betaling: geen 'wij bellen u' bij het volledige rapport, gegevens voori
   assert.match(js, /sessionStorage\.setItem\("ov_poort_gegevens"/);
   assert.match(js, /if \(window\.opener\) setTimeout\(function \(\) \{ try \{ window\.close\(\);/);
 });
+
+test("PDFBolt één tegelijk: herhaling en dezelfde pdf voor de leadmail (3.59.3)", () => {
+  const index = fs.readFileSync(new URL("../index.js", import.meta.url), "utf8");
+  assert.match(index, /async function pdfMetHerhaling\(html, pogingen = 4\)/);
+  assert.match(index, /adviesPdf\.set\(order\.id, belofte\);/);
+  assert.match(index, /betaaldAdvies \? await pdfMetHerhaling\(standalone\) : await htmlToPdfBuffer\(standalone\)/);
+});
