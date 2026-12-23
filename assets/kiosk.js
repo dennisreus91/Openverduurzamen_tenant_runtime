@@ -139,6 +139,21 @@
     "background:#fff;color:var(--ov-kiosk-accent,#1f2a24);cursor:pointer}" +
     ".ov-kiosk-venster__titel{font-size:18px;opacity:.85}" +
     ".ov-kiosk-venster iframe{flex:1;width:100%;border:0}" +
+    // Tip boven de maatregelen en de vraag vóór het openen van een maatregel (Dennis, 22-12-2026).
+    ".ov-kiosk-maatregeltip{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:12px 16px;border-radius:12px;" +
+    "background:#fdecec;color:#8e080e;font-size:18px;font-weight:600;line-height:1.35}" +
+    ".ov-kiosk-maatregeltip::before{content:'\\261D';font-size:24px}" +
+    // Het vak staat bij de aangetikte maatregel en niet in het midden: de iframe groeit op de
+    // zuil mee met de inhoud, dus "midden" kan ver buiten het scherm liggen.
+    ".ov-kiosk-eerst{position:fixed;inset:0;z-index:2147483001;background:rgba(0,0,0,.45)}" +
+    ".ov-kiosk-eerst__vak{position:absolute;left:50%;transform:translateX(-50%);background:#fff;border-radius:16px;" +
+    "max-width:640px;width:calc(100% - 48px);box-sizing:border-box;padding:28px;box-shadow:0 20px 60px rgba(0,0,0,.3)}" +
+    ".ov-kiosk-eerst__vak h2{margin:0 0 10px;font-size:24px}" +
+    ".ov-kiosk-eerst__vak p{margin:0 0 20px;font-size:18px;line-height:1.45}" +
+    ".ov-kiosk-eerst__knoppen{display:grid;grid-template-columns:1fr 1fr;gap:12px}" +
+    ".ov-kiosk-eerst__knoppen button{min-height:60px;border-radius:12px;font-size:18px;font-weight:700;cursor:pointer;border:2px solid #db0d15}" +
+    ".ov-kiosk-eerst__vol{background:#db0d15;color:#fff}" +
+    ".ov-kiosk-eerst__licht{background:#fff;color:#b10a11}" +
     // 9. Keuzelijst bij een getal en het toetsenbord op het scherm.
     "html.ov-kiosk select.ov-kiosk-keuze{width:100%}" +
     // Groeit de iframe mee (website en zuil), dan scrolt alleen de pagina eromheen. Kan
@@ -273,11 +288,13 @@
         if (!url) return;
         var titel = (a.textContent || "").replace(/[↗›]/g, "").trim();
         var maatregel = a.getAttribute("data-maatregel") || "";
-        if (LINKS_NAAR_OUDER && ingebed) {
-          naarOuder({ type: "ov-kiosk-open", url: url, maatregel: maatregel, titel: titel });
-        } else {
-          openVenster(url, titel);
-        }
+        vraagEerst(function () {
+          if (LINKS_NAAR_OUDER && ingebed) {
+            naarOuder({ type: "ov-kiosk-open", url: url, maatregel: maatregel, titel: titel });
+          } else {
+            openVenster(url, titel);
+          }
+        }, a);
         return;
       }
       // 4. Elke andere link die de app zou verlaten.
@@ -287,6 +304,74 @@
     },
     true
   );
+
+  // ---- 5a. Eerst het advies veiligstellen (Dennis, 22 december 2026) ---------
+  // Voor de bezoeker een maatregel opent: zeg dat het advies niet bewaard blijft, en bied
+  // eerst "Rapport mailen" en "Offertes aanvragen" aan. Heeft hij dat in dit bezoek al
+  // gedaan, dan gaat de maatregel meteen open.
+  var adviesVeilig = false;
+  document.addEventListener("contact-lead-verstuurd", function (e) {
+    var bron = (e && e.detail && e.detail.bron) || "";
+    if (bron === "snel_rapport_download" || bron === "offerte_aanvraag" || bron === "scenario_keuze" ||
+        bron === "volledig_rapport" || bron === "mid_report_full_cta") adviesVeilig = true;
+  });
+  function vraagEerst(doorgaan, bij) {
+    if (adviesVeilig || typeof window.openContactModal !== "function") return doorgaan();
+    var oud = document.querySelector(".ov-kiosk-eerst");
+    if (oud) oud.remove();
+    var laag = document.createElement("div");
+    laag.className = "ov-kiosk-eerst";
+    laag.setAttribute("role", "dialog");
+    laag.setAttribute("aria-modal", "true");
+    var vak = document.createElement("div");
+    vak.className = "ov-kiosk-eerst__vak";
+    var kop = document.createElement("h2");
+    kop.textContent = "Eerst uw advies bewaren?";
+    var tekst = document.createElement("p");
+    tekst.textContent = "Uw advies wordt niet op de zuil bewaard: als u verder kijkt, kan het verdwijnen. " +
+      "Mail eerst het rapport naar uzelf of vraag offertes aan; daarna kunt u de maatregelen rustig bekijken.";
+    var rij = document.createElement("div");
+    rij.className = "ov-kiosk-eerst__knoppen";
+    function knop(label, klasse, actie) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = klasse;
+      b.textContent = label;
+      b.addEventListener("click", function () { laag.remove(); actie(); });
+      rij.appendChild(b);
+    }
+    knop("Rapport mailen", "ov-kiosk-eerst__vol", function () { window.openContactModal("snel_rapport_download"); });
+    knop("Offertes aanvragen", "ov-kiosk-eerst__vol", function () { window.openContactModal("offerte_aanvraag"); });
+    knop("Toch naar de maatregel", "ov-kiosk-eerst__licht", doorgaan);
+    knop("Terug naar het advies", "ov-kiosk-eerst__licht", function () {});
+    vak.appendChild(kop);
+    vak.appendChild(tekst);
+    vak.appendChild(rij);
+    laag.appendChild(vak);
+    var boven = bij && bij.getBoundingClientRect ? bij.getBoundingClientRect().top - 160 : 80;
+    vak.style.top = Math.max(16, Math.round(boven)) + "px";
+    laag.addEventListener("click", function (ev) { if (ev.target === laag) laag.remove(); });
+    document.body.appendChild(laag);
+  }
+
+  // De tip boven de maatregelen: "tik erop voor meer informatie" (Dennis, 22-12-2026).
+  var TIP = "Tik op een maatregel voor meer informatie, producten en prijzen.";
+  function zetMaatregeltip() {
+    var link = document.querySelector(".mid-report .mid-maatregel-link");
+    if (!link) return;
+    var rapport = link.closest(".mid-report");
+    if (!rapport || rapport.querySelector(".ov-kiosk-maatregeltip")) return;
+    var blok = link;
+    while (blok.parentElement && blok.parentElement !== rapport) blok = blok.parentElement;
+    if (blok.parentElement !== rapport) return;
+    var tip = document.createElement("div");
+    tip.className = "ov-kiosk-maatregeltip";
+    tip.textContent = TIP;
+    rapport.insertBefore(tip, blok);
+  }
+  if (typeof MutationObserver === "function") {
+    new MutationObserver(zetMaatregeltip).observe(document.documentElement, { childList: true, subtree: true });
+  }
 
   // ---- 5b. Het snelle rapport per e-mail in plaats van als download --------
   // "PDF downloaden klinkt gek in de winkel, liever pdf mailen" (Wouter, 18 december 2026).
