@@ -665,7 +665,7 @@
     /** De keuzelijst van de offerteaanvraag: per scenario een vinkje, daaronder de maatregelen. */
     // EEN VOLLEDIG SCENARIO, GEEN LOSSE MAATREGELEN (Dennis, 21 december 2026): de offerte
     // wordt opgemaakt op basis van het hele scenario, dat past bij het advies. Per scenario een
-    // keuzerondje, met de maatregelen eronder als tekst. Het gekozen scenario uit het rapport
+    // keuzerondje met alleen de scenariotitel (23-12). Het gekozen scenario uit het rapport
     // (window.__gekozenScenario) staat al aan.
     function vulOfferteKeuze() {
       const doos = vragenBlok && vragenBlok.querySelector("[data-offerte-keuze-lijst]");
@@ -688,16 +688,8 @@
         const kop = document.createElement("strong");
         kop.textContent = d.naam;
         tekst.appendChild(kop);
-        if (d.maatregelen.length) {
-          const lijst = document.createElement("ul");
-          lijst.style.cssText = "margin:0;padding-left:1.1rem;";
-          d.maatregelen.forEach(function (m) {
-            const li = document.createElement("li");
-            li.textContent = m;
-            lijst.appendChild(li);
-          });
-          tekst.appendChild(lijst);
-        }
+        // ALLEEN DE TITEL (Dennis, 23 december 2026): geen maatregelenlijst onder het scenario,
+        // op de website en de zuil. De maatregelen gaan wel mee in de aanvraag (uit.maatregelen).
         groep.appendChild(tekst);
         doos.appendChild(groep);
       });
