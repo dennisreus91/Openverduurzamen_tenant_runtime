@@ -233,7 +233,10 @@
           if (v.status === "klaar") {
             weg();
             onRapport(v);
+            onthoudGegevens(v);
             meldLead(ref, v);
+            // Het betaalvenster dat de tool in het frame opende: daar staat het advies al.
+            if (window.opener) setTimeout(function () { try { window.close(); } catch (_) {} }, 1500);
             return;
           }
           if (v.status === "terugbetaald") return melding("Het is helaas niet gelukt uw advies te maken. U krijgt het betaalde bedrag terug; u ontvangt daarover een e-mail.", true);
@@ -246,6 +249,15 @@
         .catch(function () { setTimeout(tik, 5000); });
     };
     tik();
+  }
+
+  // De gegevens uit het betaalvenster voor de volgende formulieren (volledig rapport, offertes),
+  // in de vorm die contact_modal.js leest: dan hoeft de klant ze niet opnieuw te typen.
+  function onthoudGegevens(v) {
+    if (!v.klant || !v.klant.email) return;
+    try {
+      sessionStorage.setItem("ov_poort_gegevens", JSON.stringify({ firstName: [v.klant.voornaam, v.klant.achternaam].filter(Boolean).join(" "), lastName: "", email: v.klant.email, phone: v.klant.telefoon || "" }));
+    } catch (_) {}
   }
 
   // De lead voor de partner, zodra het betaalde advies in beeld staat (eenmalig; de server

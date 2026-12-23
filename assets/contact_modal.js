@@ -86,6 +86,13 @@
     }
   }
 
+  // DE BETAALDE VARIANT (Dennis, 23 december 2026): de klant heeft al betaald en kiest zelf of
+  // er contact komt. Dan geen "wij bellen u" bij het volledige rapport en geen verplicht
+  // telefoonnummer. Alleen op dat adres geeft /api/tenant betaalVoorAdvies.
+  function betaaldeVariant() {
+    return Boolean(tenantData && tenantData.betaalVoorAdvies);
+  }
+
   function $(root, sel) { return root.querySelector(sel); }
   function $$(root, sel) { return Array.from(root.querySelectorAll(sel)); }
 
@@ -370,7 +377,8 @@
         const offertesJa = vraagZichtbaar("offerteKeuze")
           || (vraagZichtbaar("offertes") && Boolean(vragenBlok.querySelector("input[name='wensOffertes'][value='ja']:checked")));
         // Volledig rapport met de vragen (23-12-2026): telefoon verplicht, wij bellen.
-        const volledigBellen = kort && (huidigeBron === "volledig_rapport" || huidigeBron === "mid_report_full_cta");
+        // Niet in de betaalde variant (runtime lib/varianten.js): daar is contact een vrije keuze.
+        const volledigBellen = kort && !betaaldeVariant() && (huidigeBron === "volledig_rapport" || huidigeBron === "mid_report_full_cta");
         const nodig = !kort || expertJa || volledigBellen;
         tel.required = nodig;
         const rij = rijVan(tel);
@@ -589,7 +597,7 @@
         leadEl.innerHTML = metVragen && downloadModus
           ? "Vul uw gegevens in en laat ons weten wat u wilt, dan begint de download direct."
           : metVragen
-          ? MEERWAARDE_VOLLEDIG + (rapportModus ? BELZIN_VOLLEDIG : "") + (contactZin || "")
+          ? MEERWAARDE_VOLLEDIG + (rapportModus && !betaaldeVariant() ? BELZIN_VOLLEDIG : "") + (contactZin || "")
           : downloadModus
           ? "De download begint zo. Wilt u dat " + partner + " dit rapport met u doorneemt? Zet dan het vinkje hieronder. Zonder vinkje krijgt u het rapport net zo goed en gaan uw gegevens niet naar hen toe."
           : poortModus
@@ -616,7 +624,7 @@
           : adviesModus
           ? "Bedankt! Uw aanvraag en het rapport zijn verstuurd naar " + partner + ". Zij nemen zo spoedig mogelijk contact met u op."
           : rapportModus
-            ? "Bedankt! Het volledige rapport wordt gemaakt en komt binnen enkele minuten per e-mail binnen." + (metVragen ? " Wij nemen telefonisch contact met u op om het rapport door te spreken." : "")
+            ? "Bedankt! Het volledige rapport wordt gemaakt en komt binnen enkele minuten per e-mail binnen." + (metVragen && !betaaldeVariant() ? " Wij nemen telefonisch contact met u op om het rapport door te spreken." : "")
             : origineel.success;
       }
       if (submitBtn) {
@@ -1248,7 +1256,7 @@
       if (kort) data.lastName = "";
       // Volledig rapport (23-12-2026): telefoon verplicht, wij bellen om het door te spreken.
       const telefoonNodig = !wensen || wensen.expertGesprek === "ja"
-        || huidigeBron === "volledig_rapport" || huidigeBron === "mid_report_full_cta";
+        || (!betaaldeVariant() && (huidigeBron === "volledig_rapport" || huidigeBron === "mid_report_full_cta"));
       // Bij de offerteaanvraag is het telefoonnummer optioneel maar wel handig; het staat in beeld.
       if (!kort && !data.firstName) missing.push("Voornaam");
       if (!kort && !data.lastName)  missing.push("Achternaam");
