@@ -68,7 +68,7 @@
   function venster(t, opties) {
     var invoer = opties.invoer, onRapport = opties.onRapport;
     var b = t.betaalVoorAdvies;
-    var merk = (t.brand && t.brand.name) || "wij";
+    var merk = (t.contactToestemming && t.contactToestemming.partner) || (t.brand && t.brand.name) || "wij";
     var kleur = (t.brand && t.brand.accentColor) || "#e41e26";
     var voorwaarden = "/algemene-voorwaarden.html";
     var privacy = "/privacyverklaring.html";
@@ -91,11 +91,12 @@
     var tel = veld("telefoon", "Telefoonnummer", "tel", "tel");
 
     var vinkje = function (naam, html, verplicht) {
-      var cb = el("input", { type: "checkbox", name: naam, style: "margin:3px 8px 0 0;flex:none;" });
+      // Eigen maten met !important: de pagina van de tenant geeft elk invoerveld de volle breedte.
+      var cb = el("input", { type: "checkbox", name: naam, style: "width:18px !important;height:18px !important;min-width:18px;padding:0 !important;margin:2px 10px 0 0 !important;flex:none;appearance:auto;-webkit-appearance:checkbox;" });
       if (verplicht) cb.setAttribute("required", "required");
-      var tekst = el("span", {});
+      var tekst = el("span", { style: "flex:1;font-weight:400;" });
       tekst.innerHTML = html;
-      return { cb: cb, blok: el("label", { style: "display:flex;align-items:flex-start;margin:0 0 8px;font-size:14px;" }, [cb, tekst]) };
+      return { cb: cb, blok: el("label", { style: "display:flex !important;align-items:flex-start;gap:0;margin:0 0 10px;font-size:14px;line-height:1.45;font-weight:400;" }, [cb, tekst]) };
     };
     var vw = vinkje("akkoord_voorwaarden", 'Ik ga akkoord met de <a href="' + voorwaarden + '" target="_blank" rel="noopener">algemene voorwaarden</a> en de <a href="' + privacy + '" target="_blank" rel="noopener">privacyverklaring</a>.', true);
     var lv = vinkje("akkoord_levering", "Ik wil het advies direct na betaling ontvangen en weet dat ik daarmee afstand doe van mijn herroepingsrecht.", true);

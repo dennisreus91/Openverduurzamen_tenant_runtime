@@ -326,3 +326,9 @@ test("betaalpoort.js doet niets zonder betaalVoorAdvies, en opent Mollie nooit i
   assert.match(js, /window\.open\("", "_blank"\)/);
   assert.doesNotMatch(js, /<iframe/);
 });
+
+test("de vinkjes in het betaalvenster houden hun eigen maat (3.59.1)", () => {
+  const js = fs.readFileSync(new URL("../assets/betaalpoort.js", import.meta.url), "utf8");
+  assert.match(js, /width:18px !important;height:18px !important/);
+  assert.match(js, /t\.contactToestemming && t\.contactToestemming\.partner/);
+});
