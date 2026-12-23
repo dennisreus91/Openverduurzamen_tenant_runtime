@@ -29,6 +29,7 @@ const CONFIG = {
       hosts: ["advies.voorbeeld.nl"],
       betaalVoorAdvies: { priceEur: 25, omschrijving: "Persoonlijk verduurzamingsadvies" },
       contactToestemming: { stand: "optioneel" },
+      brand: { accentColor: "#16a34a" },
     },
   },
 };
@@ -247,6 +248,8 @@ test("betalen, webhook, rapport met de opgeslagen invoer, en ophalen met het tok
   assert.equal(v.invoer.address.postalcode, "2253VM");
   assert.equal(s.api.laatste.address.housenumber, "29", "de report-api kreeg de opgeslagen invoer");
   assert.equal(s.api.laatste.tenant.id, "testtenant", "met het merkprofiel van de tenant");
+  assert.equal(s.api.laatste.tenant.brand.accentColor, "#16a34a", "in de kleuren van de variant (3.59.7)");
+  assert.equal(s.api.laatste.tenant.brand.name, "Test", "de merknaam blijft die van de tenant");
 
   // Een fout token geeft niets.
   assert.equal((await s.haal(`${s.variant}/api/mid/advies/${ref.id}?t=fout`)).status, 404);
