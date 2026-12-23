@@ -36,3 +36,11 @@ test("23-12: geen gespreksvraag meer bij het volledige rapport (en nergens ander
   assert.match(blok, /mid_report_full_cta: \["offertes", "scenario"\]/);
   assert.doesNotMatch(blok, /"expert"/);
 });
+
+test("23-12: volledig rapport: telefoon verplicht en de belzin in venster en bedankt", () => {
+  assert.match(modal, /var BELZIN_VOLLEDIG = "Wij nemen telefonisch contact met u op om het rapport met u door te spreken\.";/);
+  assert.match(modal, /MEERWAARDE_VOLLEDIG \+ \(rapportModus \? BELZIN_VOLLEDIG : ""\)/);
+  assert.match(modal, /const nodig = !kort \|\| expertJa \|\| volledigBellen;/);
+  assert.match(modal, /\(wij bellen u om het rapport door te spreken\)/);
+  assert.match(modal, /telefoonNodig = !wensen \|\| wensen\.expertGesprek === "ja"\s*\|\| huidigeBron === "volledig_rapport" \|\| huidigeBron === "mid_report_full_cta";/);
+});
