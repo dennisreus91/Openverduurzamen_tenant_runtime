@@ -63,7 +63,7 @@ import { leesOpvolgpartners, opvolgpartnerVoor, configVoorPartner } from "./lib/
 import { leesBestedingsruimteGebruikers, leesBestedingsruimteUit, bestedingsruimteAan, bestedingsruimteVoorIedereen } from "./lib/bestedingsruimte_gebruikers.js";
 import { leesGastlogins, teltSnel, teltVolledig, teltUitleg, limietTekst, tegoedStand, volgendeMaandTekst } from "./lib/gastlogins.js";
 import { maakSnelheidsgrens } from "./lib/snelheidsgrens.js";
-import { configVoorVerzoek, betaalVoorAdvies } from "./lib/varianten.js";
+import { configVoorVerzoek, configVoorVariant, betaalVoorAdvies } from "./lib/varianten.js";
 import { nieuwAdviesId, nieuwAdviesToken, maakAdviesOrder, adviesOrder, wijzigAdviesOrder, tokenKlopt, statusUitMollie, publiekeAdviesView, leesAdviesStroom } from "./lib/advies_orders.js";
 
 // ---------------------------------------------------------------------------
@@ -3127,7 +3127,8 @@ export function createTenantApp(config) {
       headers: { ...buildReportApiHeaders(), Accept: "text/event-stream" },
       // Precies wat de browser op het gewone adres naar /api/mid/stream stuurt, met het
       // merkprofiel van de tenant: het advies is hetzelfde als op de website.
-      body: JSON.stringify({ ...(order.invoer || {}), tenant: buildBrandPayload(null) }),
+      // Het merk van de variant (kleuren in het rapport), de rest van de tenant ongewijzigd.
+      body: JSON.stringify({ ...(order.invoer || {}), tenant: { ...buildBrandPayload(null), brand: (order.variant ? configVoorVariant(config, order.variant)?.brand : null) || config.brand || {} } }),
       dispatcher: longFetchAgent,
     });
     const tekst = await r.text();
@@ -3261,7 +3262,7 @@ export function createTenantApp(config) {
         omschrijving: betaling.omschrijving,
         klant,
         contact_gewenst: b.contact_gewenst === true,
-        akkoord: { voorwaarden: true, levering: true, at: nowIso() },
+        akkoord: { voorwaarden: true, at: nowIso() },
         adres: formatAddress(address),
         invoer: { ...invoer, address: { ...(invoer.address || {}), ...address } },
         mollie: { id: payment.id, status: payment.status },
