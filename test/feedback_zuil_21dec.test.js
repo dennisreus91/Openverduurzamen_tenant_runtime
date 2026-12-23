@@ -55,8 +55,9 @@ test("de schatting komt via de runtime van de report-api", () => {
   assert.match(fs.readFileSync(new URL("../index.js", import.meta.url), "utf8"), /app\.post\("\/api\/verbruik\/schatting"/);
 });
 
-test("offerte: één volledig scenario met keuzerondjes, geen losse maatregelen", () => {
-  assert.match(modal, /r\.type = "radio";\s*r\.name = "offerteScenario";/);
+test("offerte: volledige scenario's met vinkjes, geen losse maatregelen", () => {
+  // 23-12: meerdere scenario's mogen (vinkjes); nog steeds volledige scenario's.
+  assert.match(modal, /r\.type = "checkbox";\s*r\.name = "offerteScenario";/);
   assert.doesNotMatch(modal, /offerteMaatregel/);
   assert.match(modal, /het scenario voor de offerte/);
 });

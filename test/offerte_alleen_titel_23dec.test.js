@@ -15,5 +15,17 @@ test("offertekeuze toont alleen de scenariotitel", () => {
 });
 
 test("maatregelen gaan nog mee in de aanvraag", () => {
-  assert.match(modal, /uit\.maatregelen = d \? d\.maatregelen\.slice\(\) : \[\];/);
+  assert.match(modal, /uit\.maatregelen = gekozen\.reduce\(/);
+});
+
+test("23-12: meerdere scenario's aan te vinken, namen samen met '; ', maatregelen samengevoegd", () => {
+  assert.match(modal, /querySelectorAll\("input\[name='offerteScenario'\]:checked"\)/);
+  assert.match(modal, /uit\.scenario = gekozen\.map\(function \(d\) \{ return d\.naam; \}\)\.join\("; "\);/);
+  assert.match(modal, /U kunt meerdere scenario's aanvinken\./);
+});
+
+test("23-12: elk aanvraagformulier begint bovenaan (scrollstand terug naar 0 bij openen)", () => {
+  assert.match(modal, /function naarBoven\(\) \{\s*modal\.scrollTop = 0;\s*const d = \$\(modal, "\.contactModal__dialog"\);\s*if \(d\) d\.scrollTop = 0;/);
+  const open = modal.slice(modal.indexOf("zetStand(source);"), modal.indexOf("notifyHeightChange();", modal.indexOf("zetStand(source);")));
+  assert.match(open, /naarBoven\(\);[\s\S]*focus\(\{ preventScroll: true \}\); naarBoven\(\);/);
 });
