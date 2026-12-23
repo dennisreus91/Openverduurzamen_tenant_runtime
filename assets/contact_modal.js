@@ -35,6 +35,9 @@
     "<li>een stappenplan per fase</li>" +
     "<li>de subsidies per maatregel en hoe u ze aanvraagt</li>" +
     "</ul>";
+  // VOLLEDIG RAPPORT: WIJ BELLEN OM HET DOOR TE SPREKEN (Dennis, 23 december 2026). De
+  // gespreksvraag is weg; het telefoonnummer is verplicht en het venster zegt waarom.
+  var BELZIN_VOLLEDIG = "Wij nemen telefonisch contact met u op om het rapport met u door te spreken.";
 
   const ENDPOINT = "/api/lead";
   const MAX_MESSAGE = 2000;
@@ -356,7 +359,9 @@
         // Offertes: het nummer is optioneel, maar wel in beeld (een installateur belt vaak even).
         const offertesJa = vraagZichtbaar("offerteKeuze")
           || (vraagZichtbaar("offertes") && Boolean(vragenBlok.querySelector("input[name='wensOffertes'][value='ja']:checked")));
-        const nodig = !kort || expertJa;
+        // Volledig rapport met de vragen (23-12-2026): telefoon verplicht, wij bellen.
+        const volledigBellen = kort && (huidigeBron === "volledig_rapport" || huidigeBron === "mid_report_full_cta");
+        const nodig = !kort || expertJa || volledigBellen;
         tel.required = nodig;
         const rij = rijVan(tel);
         // HET TELEFOONNUMMER STAAT ALTIJD IN BEELD, OPTIONEEL (Dennis, 21 december 2026), met
@@ -364,7 +369,8 @@
         // als er nog geen nummer is.
         void offertesJa;
         if (rij) rij.style.display = !bekend || !tel.value ? "" : "none";
-        if (kort && expertJa) zetLabel("phone", 'Telefoonnummer <span class="contactModal__req" aria-hidden="true">*</span> <span class="contactModal__hint">(voor het gesprek met de expert)</span>');
+        if (volledigBellen) zetLabel("phone", 'Telefoonnummer <span class="contactModal__req" aria-hidden="true">*</span> <span class="contactModal__hint">(wij bellen u om het rapport door te spreken)</span>');
+        else if (kort && expertJa) zetLabel("phone", 'Telefoonnummer <span class="contactModal__req" aria-hidden="true">*</span> <span class="contactModal__hint">(voor het gesprek met de expert)</span>');
         else if (kort) zetLabel("phone", 'Telefoonnummer <span class="contactModal__hint">(optioneel, voor offertes of advies)</span>');
         else zetLabel("phone", null);
       }
@@ -563,7 +569,7 @@
         leadEl.innerHTML = metVragen && downloadModus
           ? "Vul uw gegevens in en laat ons weten wat u wilt, dan begint de download direct."
           : metVragen
-          ? MEERWAARDE_VOLLEDIG + (contactZin || "")
+          ? MEERWAARDE_VOLLEDIG + (rapportModus ? BELZIN_VOLLEDIG : "") + (contactZin || "")
           : downloadModus
           ? "De download begint zo. Wilt u dat " + partner + " dit rapport met u doorneemt? Zet dan het vinkje hieronder. Zonder vinkje krijgt u het rapport net zo goed en gaan uw gegevens niet naar hen toe."
           : poortModus
@@ -590,7 +596,7 @@
           : adviesModus
           ? "Bedankt! Uw aanvraag en het rapport zijn verstuurd naar " + partner + ". Zij nemen zo spoedig mogelijk contact met u op."
           : rapportModus
-            ? "Bedankt! Het volledige rapport wordt gemaakt en komt binnen enkele minuten per e-mail binnen."
+            ? "Bedankt! Het volledige rapport wordt gemaakt en komt binnen enkele minuten per e-mail binnen." + (metVragen ? " Wij nemen telefonisch contact met u op om het rapport door te spreken." : "")
             : origineel.success;
       }
       if (submitBtn) {
@@ -1164,7 +1170,9 @@
       // alleen bij ja op het expertgesprek. Zie zetContactVelden().
       const kort = Boolean(wensen) && form.lastName && form.lastName.required === false;
       if (kort) data.lastName = "";
-      const telefoonNodig = !wensen || wensen.expertGesprek === "ja";
+      // Volledig rapport (23-12-2026): telefoon verplicht, wij bellen om het door te spreken.
+      const telefoonNodig = !wensen || wensen.expertGesprek === "ja"
+        || huidigeBron === "volledig_rapport" || huidigeBron === "mid_report_full_cta";
       // Bij de offerteaanvraag is het telefoonnummer optioneel maar wel handig; het staat in beeld.
       if (!kort && !data.firstName) missing.push("Voornaam");
       if (!kort && !data.lastName)  missing.push("Achternaam");
