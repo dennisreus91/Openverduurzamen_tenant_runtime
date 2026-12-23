@@ -84,11 +84,11 @@ test("de runtime serveert het script", async (t) => {
   assert.match(await res.text(), /OVKiosk/);
 });
 
-test("een lead van de zuil zegt dat in de leadmail; van de website niet", async () => {
+test("een lead van de zuil zegt dat in de leadmail onder Herkomst (sinds 23-12-2026)", async () => {
   const { bouwLeadMail } = await import("../lib/mail_client.js");
   const basis = { firstName: "A", lastName: "B", email: "a@b.nl", phone: "0612345678", config: { id: "t", brand: { name: "T" }, contact: { email: "partner@voorbeeld.nl" } }, to: "partner@voorbeeld.nl" };
-  assert.match(bouwLeadMail({ ...basis, kanaal: "kiosk" }).html, /Zuil in de winkel/);
-  assert.doesNotMatch(bouwLeadMail({ ...basis, kanaal: "website" }).html, /Zuil in de winkel/);
+  assert.match(bouwLeadMail({ ...basis, kanaal: "kiosk" }).html, /Herkomst<\/div>\s*<div[^>]*>Zuil<\/div>/);
+  assert.match(bouwLeadMail({ ...basis, kanaal: "website" }).html, /Herkomst<\/div>\s*<div[^>]*>Website<\/div>/);
   assert.doesNotMatch(bouwLeadMail(basis).html, /Kanaal/);
 });
 
