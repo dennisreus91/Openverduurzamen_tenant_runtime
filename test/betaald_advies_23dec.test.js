@@ -332,3 +332,13 @@ test("de vinkjes in het betaalvenster houden hun eigen maat (3.59.1)", () => {
   assert.match(js, /width:18px !important;height:18px !important/);
   assert.match(js, /t\.contactToestemming && t\.contactToestemming\.partner/);
 });
+
+test("na betaling: geen 'wij bellen u' bij het volledige rapport, gegevens vooringevuld, betaalvenster sluit (3.59.2)", () => {
+  const modal = fs.readFileSync(new URL("../assets/contact_modal.js", import.meta.url), "utf8");
+  const js = fs.readFileSync(new URL("../assets/betaalpoort.js", import.meta.url), "utf8");
+  assert.match(modal, /return Boolean\(tenantData && tenantData\.betaalVoorAdvies\);/);
+  assert.match(modal, /const volledigBellen = kort && !betaaldeVariant\(\) &&/);
+  assert.match(modal, /rapportModus && !betaaldeVariant\(\) \? BELZIN_VOLLEDIG/);
+  assert.match(js, /sessionStorage\.setItem\("ov_poort_gegevens"/);
+  assert.match(js, /if \(window\.opener\) setTimeout\(function \(\) \{ try \{ window\.close\(\);/);
+});
