@@ -46,7 +46,7 @@ import { centraalAan, kiesTeMelden, meldBestelling, meldLead, meldPostcode } fro
 import { rapportprofiel } from "./lib/rapportprofiel.js";
 import { legPostcodeVast, leesPostcodes, postcodeOverzicht, alsCsv, normaliseerPostcode } from "./lib/postcode_log.js";
 import { telGebeurtenis, leesTelling, maandOverzicht, maandOverzichtCsv, maakDoneWaarnemer } from "./lib/maandtelling.js";
-import { rapportVragenAan, rapportVragen, rapportVragenBronnen, opvolging, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen, gesprekInDienstAan } from "./lib/rapport_wensen.js";
+import { rapportVragenAan, rapportVragen, rapportVragenBronnen, opvolging, contactToestemming, toestemmingStand, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen, gesprekInDienstAan } from "./lib/rapport_wensen.js";
 import { uniformeLeadTitel } from "./lib/lead_titel.js";
 import {
   getCurrentMonthUsage,
@@ -2722,6 +2722,9 @@ export function createTenantApp(config) {
     // Wie het advies opvolgt bij "Kies dit scenario" en "Offertes aanvragen", als dat niet het
     // merk is (tenantconfig `opvolging`, 23 december 2026). Of null.
     opvolging: opvolging(pcfg),
+    // Toestemming voor contact: een zin boven de verstuurknop, of een verplicht vinkje voor
+    // een tussenpersoon (tenantconfig `contactToestemming`, 23 december 2026).
+    contactToestemming: contactToestemming(pcfg),
     // De vraag naar een specifieke maatregel (assets/maatregelkeuze.js). Aan met
     // report.maatregelKeuze; de rekenregel zelf zit in de report-api
     // (lib/voorkeursmaatregel.js), die dezelfde vlag via het rapportprofiel krijgt.
@@ -3890,7 +3893,14 @@ export function createTenantApp(config) {
       // Het gesprek als onderdeel van de dienst (lib/rapport_wensen.js): de antwoorden blijven
       // ja/nee, maar leadmail, toestemmingstekst en centrale database noemen de grondslag.
       if (wensen && gesprekInDienstAan(config)) wensen.gesprekInDienst = true;
-      const akkoord = wensen ? toestemmingUitWensen(wensen) : body.akkoord === true;
+      // TOESTEMMING DOOR TE VERSTUREN (Dennis, 23 december 2026). Met de vragen in beeld staat
+      // boven de verstuurknop dat de bezoeker met het versturen toestemming geeft voor contact;
+      // bij een tussenpersoon (contactToestemming.stand "vinkje") is dat een verplicht vinkje.
+      const ct = contactToestemming(configVoorPartner(config, opvolgpartnerVoor(readInternalSession(req)?.email || null, opvolgpartners)));
+      const ctStand = toestemmingStand(ct, sourcePage, Boolean(wensen));
+      const ctGegeven = ctStand === "verklaring" || (Boolean(ctStand) && body.akkoord === true);
+      const ctTekst = ctStand === "verklaring" ? ct.verklaring : ct.tekst;
+      const akkoord = ctGegeven || (wensen ? toestemmingUitWensen(wensen) : body.akkoord === true);
       // EEN ANDERE OPVOLGPARTIJ VOOR DEZE INLOG (OPVOLGPARTNERS, lib/opvolgpartners.js): met
       // toestemming gaat de lead naar haar adressen en noemt de mail haar naam. Zonder
       // toestemming blijft hij bij de tenant zelf (LEAD_EMAIL), net als bij de standaardpartner.
@@ -4307,7 +4317,9 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
           toestemming: akkoord,
           // Met de vragen aan is de toestemming gegeven op de tekst van die vragen, niet op
           // de vinkjestekst -- die stond dan niet in beeld.
-          toestemmingTekst: wensen ? toestemmingsTekstUitWensen(wensen, config) : toestemming.tekst,
+          toestemmingTekst: ctGegeven
+            ? [ctTekst, wensen ? toestemmingsTekstUitWensen(wensen, config) : ""].filter(Boolean).join(" ")
+            : wensen ? toestemmingsTekstUitWensen(wensen, config) : toestemming.tekst,
           ...(wensen ? { wensen } : {}),
         },
         config,
