@@ -40,15 +40,20 @@ test("klantlink staat alleen aan met features.klantlink", () => {
   assert.equal(klantlinkAan({ features: { klantlink: { aan: false } } }), false);
 });
 
-test("GASTLOGINS: veld 5 en 6 zijn naam en kantoor; oude regels blijven werken", () => {
+test("GASTLOGINS: veld 5 is kantoor, veld 6 naam (optioneel); oude regels blijven werken", () => {
   const { accounts, klachten } = leesGastlogins({
-    GASTLOGINS: "jan@kantoor.nl|Geheim1|20/maand|beide|Jan Jansen|Hypotheekkantoor X; oud@b.nl|Geheim2",
+    GASTLOGINS: "jan@kantoor.nl|Geheim1|20/maand|beide|Hypotheekkantoor X|Jan Jansen; oud@b.nl|Geheim2; k@c.nl|Geheim3|20/maand|beide|Kantoor Y",
   });
   assert.deepEqual(klachten, []);
   assert.equal(accounts[0].naam, "Jan Jansen");
   assert.equal(accounts[0].kantoor, "Hypotheekkantoor X");
   assert.equal(accounts[1].naam, "");
   assert.equal(accounts[1].kantoor, "");
+  assert.equal(accounts[2].kantoor, "Kantoor Y");
+  assert.equal(accounts[2].naam, "");
+  const t = klantTeksten({ adviseur: accounts[2] });
+  assert.match(t.balk, /^Uw hypotheekadviseur van Kantoor Y heeft u exclusief toegang/);
+  assert.match(t.akkoord, /gedeeld met uw hypotheekadviseur van Kantoor Y en de WoonWijzerWinkel/);
 });
 
 test("telefoonnummer voor WhatsApp: Nederlands nummer krijgt landcode", () => {
@@ -177,7 +182,7 @@ const ENV = {
   WWW_INTERNAL_EMAIL: "eigenaar@der.example",
   WWW_INTERNAL_PASSWORD: "een-wachtwoord-voor-de-test",
   WWW_INTERNAL_SESSION_SECRET: "s".repeat(48),
-  GASTLOGINS: "jan@kantoor.nl|Geheim-voor-test|20/maand|beide|Jan Jansen|Hypotheekkantoor X",
+  GASTLOGINS: "jan@kantoor.nl|Geheim-voor-test|20/maand|beide|Hypotheekkantoor X|Jan Jansen",
 };
 const CONFIG = {
   id: "dertest",
