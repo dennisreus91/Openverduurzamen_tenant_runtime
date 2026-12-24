@@ -248,7 +248,14 @@
     var em = veld("email", "E-mailadres", "email", "email");
     var tel = veld("telefoon", "Telefoonnummer (optioneel)", "tel", "tel");
     var vw = vinkje("akkoord_voorwaarden", 'Ik ga akkoord met de <a href="/algemene-voorwaarden.html" target="_blank" rel="noopener">algemene voorwaarden</a> en de <a href="/privacyverklaring.html" target="_blank" rel="noopener">privacyverklaring</a>.');
-    var ct = vinkje("contact_gewenst", "Ja, " + escapeHtml(merk) + " mag contact met mij opnemen over mijn advies.");
+    // CONTACT ZOALS IN DE GEWONE TOOL (Dennis, 24 december 2026): staat de toestemming op
+    // "verklaring" (de standaard van de WWW-tool), dan staat de zin boven de knop en is
+    // versturen het akkoord. Alleen bij "optioneel" of "vinkje" blijft het een vinkje.
+    var toest = t.contactToestemming || {};
+    var metVerklaring = !toest.stand || toest.stand === "verklaring";
+    var ct = metVerklaring
+      ? { cb: { checked: true }, blok: el("p", { "class": "contactModal__verklaring", style: "margin:4px 0 12px;font-size:13px;line-height:1.45;color:#475569;" }, [toest.verklaring || ("Met het versturen van dit formulier geeft u " + merk + " of een van haar partners toestemming om contact met u op te nemen over uw advies.")]) }
+      : vinkje("contact_gewenst", "Ja, " + escapeHtml(merk) + " mag contact met mij opnemen over mijn advies.");
     var bekend = lees("ov_poort_gegevens");
     if (bekend) {
       if (bekend.email) em.inp.value = bekend.email;
