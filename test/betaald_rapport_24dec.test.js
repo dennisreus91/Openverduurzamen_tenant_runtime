@@ -214,3 +214,10 @@ test("rapportbetaling.js: het aanvraagvenster is een popup zoals het contactvens
   assert.match(js, /e\.key === "Escape"/);
   assert.doesNotMatch(js, /plek\.insertBefore\(achter/);
 });
+
+test("rapportbetaling.js: bij stand verklaring geen vinkje maar de zin, versturen = contact", () => {
+  const js = fs.readFileSync(new URL("../assets/rapportbetaling.js", import.meta.url), "utf8");
+  assert.match(js, /var metVerklaring = !toest\.stand \|\| toest\.stand === "verklaring";/);
+  assert.match(js, /\{ cb: \{ checked: true \}, blok: el\("p", \{ "class": "contactModal__verklaring"/);
+  assert.match(js, /: vinkje\("contact_gewenst"/);
+});
