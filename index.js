@@ -950,6 +950,12 @@ export function createTenantApp(config) {
    * fS4BHC30). Zonder inlognaam, of zonder BESTEDINGSRUIMTE_GEBRUIKERS, is de
    * payload precies wat hij was.
    */
+  // Het merk (kleuren) van een variant over het merkprofiel heen (lib/varianten.js). Op het
+  // gewone adres is vcfg de tenantconfig zelf en verandert er niets.
+  function metVariantMerk(payload, vcfg) {
+    return vcfg && vcfg !== config && vcfg.brand ? { ...payload, brand: vcfg.brand } : payload;
+  }
+
   function buildBrandPayload(inlognaam = null) {
     return {
       id: config.id,
@@ -1048,7 +1054,10 @@ export function createTenantApp(config) {
       // Wie het rapport aanvroeg, uit de bestelling: dit draait later en
       // buiten de sessie. Zo toont het volledige rapport dezelfde ruimte in de
       // hypotheek als het snelle rapport ervoor.
-      tenant: buildBrandPayload(order.source_meta?.internal_user || null),
+      tenant: metVariantMerk(
+        buildBrandPayload(order.source_meta?.internal_user || null),
+        order.source_meta?.variant ? configVoorVariant(config, order.source_meta.variant) : null
+      ),
       generation_options: { enable_photo_analysis: false, enable_web_search: true },
       // De report-api bewaart het rapport en geeft er een link bij. Op het
       // bestelnummer, zodat een herpoging na een storing dezelfde link geeft
@@ -3011,7 +3020,7 @@ export function createTenantApp(config) {
     const renderUrl = getReportRenderUrl();
     if (!renderUrl) return res.status(500).json({ error: "FULL_APP_RENDER_URL ontbreekt." });
     const upstream = renderUrl.replace(/\/api\/full\/render$/i, "/api/mid/stream");
-    const upstreamBody = JSON.stringify({ ...(req.body || {}), tenant: buildBrandPayload(readInternalSession(req)?.email || null) });
+    const upstreamBody = JSON.stringify({ ...(req.body || {}), tenant: metVariantMerk(buildBrandPayload(readInternalSession(req)?.email || null), configVoorVerzoek(config, req)) });
 
     // SSE response headers. Note: we do NOT set Connection: keep-alive
     // here — it's an HTTP/1.1 directive that's invalid in HTTP/2 (which
