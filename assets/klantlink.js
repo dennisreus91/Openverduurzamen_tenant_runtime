@@ -11,7 +11,7 @@
  *
  * KLANT (via de link, zonder inlog): een vaste balk bovenaan met de naam van de adviseur, het
  *   adres vast (de woninggegevens zelf blijven aan te passen), geen uploads en geen "Ander
- *   adres". De downloadknop wordt "Rapport mailen"; bij elke aanvraag staat de verklaring dat
+ *   adres". De downloadknop wordt "Rapport naar uw e-mail"; bij elke aanvraag staat de verklaring dat
  *   het rapport naar de adviseur en de opvolgpartij gaat (die zet de runtime in het venster).
  *   Bij het versturen gaan de scenario's als tekst mee voor het financieringsblok van de adviseur.
  *
@@ -159,7 +159,7 @@
       if (r) { e.preventDefault(); e.stopImmediatePropagation(); }
     }, true);
 
-    // De download wordt "Rapport mailen": het venster vraagt naam en e-mail en stuurt het rapport.
+    // De download wordt "Rapport naar uw e-mail" (Dennis 24-12, zoals DER zelf): het venster vraagt naam en e-mail en stuurt het rapport.
     document.addEventListener("click", function (e) {
       var d = e.target && e.target.closest && e.target.closest("[data-action='rapport-downloaden']");
       if (!d) return;
@@ -172,7 +172,7 @@
     var voorbeeld = $("#reportPreview");
     function knopTeksten() {
       $$("[data-action='rapport-downloaden']", voorbeeld).forEach(function (b) {
-        if (tekst(b) !== "Rapport mailen") b.textContent = "Rapport mailen";
+        if (tekst(b) !== "Rapport naar uw e-mail") b.textContent = "Rapport naar uw e-mail";
       });
       $$("[data-contact-source='mid_report_full_cta']", voorbeeld).forEach(function (b) {
         var sp = b.querySelector("span") || b;
