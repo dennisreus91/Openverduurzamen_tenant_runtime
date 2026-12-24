@@ -256,7 +256,7 @@
             return;
           }
           if (popup) sluit();
-          wacht(ref);
+          wacht(ref, popup);
         })
         .catch(function (err) {
           if (popup && !popup.closed) popup.close();
@@ -276,8 +276,12 @@
   // ---------------------------------------------------------------------
   // Wachten op de betaling
   // ---------------------------------------------------------------------
-  function wacht(ref) {
+  // venster = het betaalvenster dat het frame opende (ingebed). Sluit de klant het zonder te
+  // betalen, dan blijft de betaling bij Mollie nog even open; we zeggen dat eerlijk en blijven
+  // kijken, want een betaling die net binnenkomt telt nog.
+  function wacht(ref, venster) {
     var gestart = Date.now();
+    var gesloten = false;
     melding("Wij wachten op uw betaling\u2026");
     var tik = function () {
       fetch("/api/full/betaling/" + encodeURIComponent(ref.id) + "?t=" + encodeURIComponent(ref.t), { cache: "no-store", headers: { Accept: "application/json" } })
@@ -293,6 +297,10 @@
             return;
           }
           if (v.stand === "niet_betaald") return melding("De betaling is niet voltooid. Er is niets afgeschreven. U kunt het opnieuw proberen via \u201cVolledig rapport aanvragen\u201d.", "fout");
+          if (venster && venster.closed && !gesloten) {
+            gesloten = true;
+            melding("Het betaalvenster is gesloten en wij hebben (nog) geen betaling ontvangen. U kunt het opnieuw proberen via \u201cVolledig rapport aanvragen\u201d.");
+          }
           if (Date.now() - gestart < 30 * 60 * 1000) setTimeout(tik, 3000);
           else melding("Wij hebben geen betaling ontvangen. U kunt het opnieuw proberen via \u201cVolledig rapport aanvragen\u201d.", "fout");
         })
