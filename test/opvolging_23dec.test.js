@@ -120,5 +120,5 @@ test("opvolging.offerteUitleg: false laat de partnerzin in het offerteformulier 
     { partner: "WWW", uitleg: "Vrijblijvend: WWW.", offerteUitleg: false });
   const modal = fs.readFileSync(new URL("../assets/contact_modal.js", import.meta.url), "utf-8");
   assert.match(modal, /opv\.offerteUitleg === false \? "" : " Uw aanvraag gaat naar "/);
-  assert.match(modal, /offerteModus && opv && opv\.offerteUitleg === false \? "" : uitleg/);
+  assert.match(modal, /\(opv && opv\.offerteUitleg === false \? "" : uitleg\)/);
 });
