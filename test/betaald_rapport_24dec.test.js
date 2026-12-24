@@ -195,3 +195,10 @@ test("de scenario's en het volledige rapport in de merkkleuren van de variant (3
   assert.match(index, /tenant: metVariantMerk\(buildBrandPayload\(readInternalSession\(req\)\?\.email \|\| null\), configVoorVerzoek\(config, req\)\)/);
   assert.match(index, /order\.source_meta\?\.variant \? configVoorVariant\(config, order\.source_meta\.variant\) : null/);
 });
+
+test("rapportbetaling.js: ingebed betaalvenster gesloten zonder betaling geeft een eerlijke melding", () => {
+  const js = fs.readFileSync(new URL("../assets/rapportbetaling.js", import.meta.url), "utf8");
+  assert.match(js, /wacht\(ref, popup\)/);
+  assert.match(js, /venster && venster\.closed && !gesloten/);
+  assert.match(js, /Het betaalvenster is gesloten/);
+});
