@@ -33,6 +33,7 @@ import {
 } from "./lib/orders_store.js";
 import { createMolliePayment, getMolliePayment, mollieTestmodus, refundMolliePayment } from "./lib/mollie_client.js";
 import { htmlToPdfBuffer } from "./lib/pdfbolt_client.js";
+import { Resend } from "resend";
 import { runtimeVersie } from "./lib/runtime_versie.js";
 import { adviesAanvraagMail, losRapportHtml } from "./lib/advies_aanvraag.js";
 import { sendReportEmail, sendSnelRapportEmail, sendLeadEmail, sendOrderAlertEmail, orderAlertsEnabled, sendMislukteOrderEmail, sendBestelMelding, bestelMeldingAan } from "./lib/mail_client.js";
@@ -60,6 +61,8 @@ import {
   verhoogAccountteller,
 } from "./lib/internal_quota.js";
 import { leesOpvolgpartners, opvolgpartnerVoor, configVoorPartner } from "./lib/opvolgpartners.js";
+import { klantlinkAan, klantlinkInstellingen, maakKlantlinkOpslag, controleerAdres, klantTeksten, adviseurWeergave, uitnodigingTekst, whatsappUrl, telefoonVoorWhatsapp, leesScenarioSamenvatting } from "./lib/klantlinks.js";
+import { dossierNummer, bouwUitnodigingMail, bouwKlantBevestiging, bouwAdviseurKopie } from "./lib/klantlink_mail.js";
 import { leesBestedingsruimteGebruikers, leesBestedingsruimteUit, bestedingsruimteAan, bestedingsruimteVoorIedereen } from "./lib/bestedingsruimte_gebruikers.js";
 import { leesGastlogins, teltSnel, teltVolledig, teltUitleg, limietTekst, tegoedStand, volgendeMaandTekst } from "./lib/gastlogins.js";
 import { maakSnelheidsgrens } from "./lib/snelheidsgrens.js";
@@ -578,7 +581,8 @@ export function createTenantApp(config) {
   // het nalezen van een cookie zichtbaar is. Gevolg bij de uitrol: alle
   // bestaande sessies en poortcookies vervallen eenmalig; een adviseur logt
   // opnieuw in, een bezoeker vult de poort opnieuw in.
-  const COOKIE_DOELEN = new Set(["sessie", "poort"]);
+  // "klant": de cookie van de klantlink (lib/klantlinks.js), 24 december 2026.
+  const COOKIE_DOELEN = new Set(["sessie", "poort", "klant"]);
 
   function cookieHandtekening(doel, body) {
     if (!COOKIE_DOELEN.has(doel)) throw new Error(`Onbekend cookiedoel: ${doel}`);
@@ -711,6 +715,101 @@ export function createTenantApp(config) {
   const bestedingsruimteGebruikers = leesBestedingsruimteGebruikers();
   // Per inlog een andere opvolgpartij (OPVOLGPARTNERS in Render, lib/opvolgpartners.js).
   const opvolgpartners = leesOpvolgpartners();
+
+  // ── De klantlink (lib/klantlinks.js, Dennis 23-24 december 2026) ─────────
+  //
+  // Een ingelogde adviseur deelt de tool met zijn klant. De klant opent een persoonlijke
+  // link (/k/<token>) en krijgt daarmee een KLANTSESSIE: een cookie met het id van de link,
+  // ondertekend met hetzelfde geheim als de adviseurssessie maar met een eigen doel, zodat
+  // hij nooit als adviseurssessie geldt. Wat de klant mag, staat in de link: een woning, een
+  // begrensd aantal doorrekeningen en volledige rapporten, op naam van de adviseur.
+  //
+  // De adviseur wordt bij elk verzoek opnieuw opgezocht. Wordt zijn gastlogin ingetrokken,
+  // dan werken zijn links niet meer -- dezelfde regel als bij de sessie.
+  const klantlinks = maakKlantlinkOpslag(dataDir);
+  const KLANT_COOKIE = "wwwklant";
+
+  function readKlantSessie(req) {
+    if (!klantlinkAan(config)) return null;
+    const cookies = parseCookies(req.headers.cookie || "");
+    const p = verifyInternalCookie(cookies[KLANT_COOKIE], "klant");
+    if (!p?.lid) return null;
+    const link = klantlinks.vind(String(p.lid));
+    const adviseur = link ? vindAccount(link.adviseur_email) : null;
+    return link && adviseur ? { link, adviseur } : null;
+  }
+
+  /** De klantsessie, maar alleen als er geen adviseur is ingelogd (die gaat voor). */
+  function klantModus(req) {
+    return readInternalSession(req) ? null : readKlantSessie(req);
+  }
+
+  /** Het e-mailadres van de adviseur achter dit verzoek: de sessie, of de klantlink. */
+  function adviseurEmailVoor(req) {
+    return readInternalSession(req)?.email || klantModus(req)?.adviseur?.email || null;
+  }
+
+  /** De adressen van de opvolgpartij voor deze adviseur: OPVOLGPARTNERS, anders adviceRequest. */
+  function opvolgAdressenVoor(req) {
+    const partner = opvolgpartnerVoor(adviseurEmailVoor(req), opvolgpartners);
+    if (partner) return partner.leadEmail;
+    return String(config.adviceRequest?.recipient || process.env.LEAD_EMAIL || "")
+      .split(/[;,]/).map((a) => a.trim()).filter((a) => /^\S+@\S+\.\S+$/.test(a));
+  }
+
+  /** De naam van de opvolgpartij voor deze adviseur (OPVOLGPARTNERS of de standaard). */
+  function opvolgNaamVoor(req) {
+    const pcfg = configVoorPartner(config, opvolgpartnerVoor(adviseurEmailVoor(req), opvolgpartners));
+    return opvolging(pcfg)?.partner || String(pcfg.report?.adviesPartner || "de WoonWijzerWinkel");
+  }
+
+  /**
+   * De tenantconfig zoals hij voor een klant via de link geldt.
+   *
+   * - De vragen bij alle vier de knoppen (offertes, scenario, rapport mailen, volledig rapport),
+   *   zoals op de site van de WoonWijzerWinkel.
+   * - Het snelle rapport per e-mail in plaats van als download.
+   * - Toestemming als verklaring boven de verstuurknop, met de tekst dat het rapport gedeeld
+   *   wordt met de hypotheekadviseur en de opvolgpartij (Dennis 24-12: expliciet benoemen).
+   *   Bij de adviseur zelf blijft het verplichte vinkje van de tussenpersoon.
+   */
+  function configVoorKlant(req) {
+    const k = klantModus(req);
+    if (!k) return config;
+    const teksten = klantTeksten({ adviseur: k.adviseur, partner: opvolgNaamVoor(req) });
+    return {
+      ...config,
+      features: { ...(config.features || {}), rapportVragen: true, rapportMailen: true },
+      contactToestemming: { ...(config.contactToestemming || {}), stand: "verklaring", verklaring: teksten.akkoord },
+    };
+  }
+
+  /** Mag de klant van deze link dit adres gebruiken? Antwoordt zelf met een fout als dat niet zo is. */
+  function klantAdresMag(req, res, adres) {
+    const k = klantModus(req);
+    if (!k) return true;
+    const uit = controleerAdres(klantlinks, k.link, adres);
+    if (uit.ok) return true;
+    res.status(403).json({ error: uit.error, code: uit.code });
+    return false;
+  }
+
+  function zetKlantCookie(res, link) {
+    const exp = Math.min(Number(new Date(link.verloopt_op)), Date.now() + 1000 * 60 * 60 * 24 * 60);
+    const waarde = signInternalCookie({ lid: link.id, exp }, "klant");
+    res.setHeader("Set-Cookie",
+      `${KLANT_COOKIE}=${encodeURIComponent(waarde)}; ` +
+      `Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${Math.max(60, Math.floor((exp - Date.now()) / 1000))}`
+    );
+  }
+
+  async function verstuurMail(args, wat) {
+    const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) throw new Error("RESEND_API_KEY ontbreekt.");
+    const resend = new Resend(apiKey);
+    const { error } = await resend.emails.send(args);
+    if (error) throw new Error(`${wat} verzenden mislukt via Resend: ${error.message || "unknown error"}`);
+  }
   const bestedingsruimteIedereen = bestedingsruimteVoorIedereen();
   const bestedingsruimteUit = leesBestedingsruimteUit();
   if (bestedingsruimteIedereen) {
@@ -750,10 +849,18 @@ export function createTenantApp(config) {
   function vindAccount(email) {
     const wie = String(email || "").trim().toLowerCase();
     if (!wie) return null;
-    if (wie === vastAccountEmail()) return { email: wie, soort: "vast", dagmax: 0 };
+    // Naam en kantoor (voor de klantlink): bij een gast velden 5 en 6 van GASTLOGINS, bij het
+    // vaste account WWW_INTERNAL_NAAM en WWW_INTERNAL_KANTOOR.
+    if (wie === vastAccountEmail()) {
+      return {
+        email: wie, soort: "vast", dagmax: 0,
+        naam: String(process.env.WWW_INTERNAL_NAAM || "").trim(),
+        kantoor: String(process.env.WWW_INTERNAL_KANTOOR || "").trim(),
+      };
+    }
     const gast = gastlogins.accounts.find((a) => a.email === wie);
     return gast
-      ? { email: gast.email, soort: "gast", dagmax: gast.dagmax, maandmax: gast.maandmax, telt: gast.telt }
+      ? { email: gast.email, soort: "gast", dagmax: gast.dagmax, maandmax: gast.maandmax, telt: gast.telt, naam: gast.naam || "", kantoor: gast.kantoor || "" }
       : null;
   }
 
@@ -1815,6 +1922,8 @@ export function createTenantApp(config) {
           emailTemplate: templates.email,
           downloadUrl,
           addressLine,
+          // De klantlink: adviseur en opvolgpartij in BCC (lib/klantlinks.js).
+          extraBcc: Array.isArray(order.source_meta?.klantlink_bcc) ? order.source_meta.klantlink_bcc : [],
         });
       } catch (mailErr) {
         order = updateOrder(orderId, { status: "mail_failed", processing_lock: false, last_step: "mail_failed", render_debug: mailErr?.context || null, error: mailErr?.message || String(mailErr) });
@@ -1995,6 +2104,8 @@ export function createTenantApp(config) {
   ];
   const TOEGANG_OPEN_PREFIX = [
     "/intern",
+    // De persoonlijke link van een klant (lib/klantlinks.js): die opent zonder inlog.
+    "/k/",
     "/assets/",
     "/r/",
     "/api/full/webhook/",
@@ -2026,6 +2137,9 @@ export function createTenantApp(config) {
     if (TOEGANG_OPEN.includes(pad)) return next();
     if (TOEGANG_OPEN_PREFIX.some((p) => pad.startsWith(p))) return next();
     if (readInternalSession(req)) return next();
+    // Een klant met een geldige persoonlijke link (lib/klantlinks.js). Wat hij mag, bewaken de
+    // routes zelf: een woning, begrensde tellers, geen uploads en niets onder /intern.
+    if (readKlantSessie(req)) return next();
     const wilHtml = String(req.headers.accept || "").includes("text/html");
     if (wilHtml) return res.redirect("/intern");
     return res.status(401).json({ error: "Niet ingelogd.", code: "toegang_vereist" });
@@ -2058,7 +2172,19 @@ export function createTenantApp(config) {
   const DURE_PER_UUR = Number(process.env.TENANT_DURE_AANROEPEN_PER_UUR || 20);
   const dureGrens = maakSnelheidsgrens({ perVenster: DURE_PER_UUR, vensterMs: 60 * 60 * 1000 });
 
+  // Wat een klant met een persoonlijke link NIET mag: uploads en de betaalstap. Die horen bij
+  // de adviseur; de klant werkt met het adres van zijn link.
+  const KLANT_DICHT = new Set(["/api/mid/betaling", "/api/mid/listing-extract", "/api/epa/ingest", "/api/label-pdf/ingest"]);
+
   app.use(DURE_ROUTES, (req, res, next) => {
+    if (klantModus(req)) {
+      // De klant heeft geen rem per IP maar de tellers van zijn link (in de routes zelf).
+      const pad = `${req.baseUrl || ""}${req.path === "/" ? "" : req.path || ""}`;
+      if (KLANT_DICHT.has(pad) || KLANT_DICHT.has(req.baseUrl)) {
+        return res.status(403).json({ error: "Dit kan niet via de persoonlijke link. Neem contact op met uw adviseur.", code: "klantlink_niet_toegestaan" });
+      }
+      return next();
+    }
     if (DURE_PER_UUR <= 0) return next();
     if (readInternalSession(req)) return next();
     const uit = dureGrens.tel(getClientIp(req) || "onbekend");
@@ -2267,6 +2393,107 @@ export function createTenantApp(config) {
     return res.json({ ok: true });
   });
 
+  // ── De klantlink: delen en openen (lib/klantlinks.js) ───────────────────
+  //
+  // POST /api/klantlink               adviseur: maak een link en deel hem per WhatsApp of e-mail
+  // GET  /api/klantlink/mijn          adviseur: zijn links, met de stand
+  // POST /api/klantlink/:id/intrekken adviseur: een eigen link intrekken
+  // GET  /k/:token                    klant: de link openen (zet de klantcookie, naar de tool)
+  const klantlinkGrens = maakSnelheidsgrens({ perVenster: Number(process.env.KLANTLINKS_PER_UUR || 60), vensterMs: 60 * 60 * 1000 });
+
+  app.post("/api/klantlink", requireInternalSession, async (req, res) => {
+    if (!klantlinkAan(config)) return res.status(404).json({ error: "Niet beschikbaar." });
+    const adviseur = req.internalSession.account;
+    if (!klantlinkGrens.tel(adviseur.email).toegestaan) {
+      return res.status(429).json({ error: "Te veel links in korte tijd. Probeer het over een uur opnieuw.", code: "te_veel_aanvragen" });
+    }
+    const body = req.body || {};
+    const kanaal = ["whatsapp", "email", "link"].includes(body.kanaal) ? body.kanaal : "";
+    const naam = String(body.naam || "").trim().slice(0, 120);
+    const telefoon = String(body.telefoon || "").trim().slice(0, 40);
+    const klantEmail = String(body.email || "").trim().slice(0, 200);
+    const errors = {};
+    if (!kanaal) errors.kanaal = "Kies WhatsApp of e-mail.";
+    if (kanaal !== "link" && !naam) errors.naam = "Vul de naam van de klant in.";
+    if (kanaal === "whatsapp" && !telefoonVoorWhatsapp(telefoon)) errors.telefoon = "Vul een geldig mobiel nummer in, bijvoorbeeld 06 12345678.";
+    if (kanaal === "email" && !validateEmail(klantEmail)) errors.email = "Vul een geldig e-mailadres in.";
+    const adresIn = body.address && typeof body.address === "object" ? normalizeAddressInput(body.address) : null;
+    const adres = adresIn && adresIn.postalcode && adresIn.housenumber ? adresIn : null;
+    if (Object.keys(errors).length) return res.status(400).json({ error: "Controleer de gegevens.", field_errors: errors });
+
+    const { geldigDagen } = klantlinkInstellingen(config);
+    const { link, token } = klantlinks.maak({
+      adviseurEmail: adviseur.email,
+      kanaal,
+      klantNaam: naam,
+      klantTelefoon: kanaal === "whatsapp" ? telefoon : "",
+      klantEmail: kanaal === "email" ? klantEmail : "",
+      adres,
+      confirmedData: adres && body.confirmed_data && typeof body.confirmed_data === "object" ? normalizeConfirmedDataInput(body.confirmed_data) : null,
+      geldigDagen,
+    });
+    const url = `${getBaseUrl(req)}/k/${token}`;
+    const bericht = uitnodigingTekst({ klantNaam: naam, adviseur, url });
+    let gemaild = false;
+    let mailFout = "";
+    if (kanaal === "email") {
+      try {
+        await verstuurMail(bouwUitnodigingMail({ config, adviseur, klantNaam: naam, klantEmail, url }), "Uitnodiging");
+        gemaild = true;
+      } catch (e) {
+        mailFout = "De e-mail kon niet worden verstuurd. Kopieer de link en stuur hem zelf.";
+        // eslint-disable-next-line no-console
+        console.warn("[klantlink] uitnodiging mailen mislukt:", e?.message || e);
+      }
+    }
+    return res.json({
+      ok: true,
+      id: link.id,
+      url,
+      bericht,
+      verloopt_op: link.verloopt_op,
+      ...(kanaal === "whatsapp" ? { whatsapp_url: whatsappUrl(telefoon, bericht) } : {}),
+      ...(kanaal === "email" ? { gemaild, ...(mailFout ? { mail_fout: mailFout } : {}) } : {}),
+    });
+  });
+
+  app.get("/api/klantlink/mijn", requireInternalSession, (req, res) => {
+    if (!klantlinkAan(config)) return res.status(404).json({ error: "Niet beschikbaar." });
+    const links = klantlinks.vanAdviseur(req.internalSession.email).map((l) => ({
+      id: l.id, kanaal: l.kanaal, klant_naam: l.klant_naam, adres: l.adres, aangemaakt_op: l.aangemaakt_op,
+      verloopt_op: l.verloopt_op, geopend_op: l.geopend_op, ingetrokken_op: l.ingetrokken_op, geldig: l.geldig,
+      doorrekeningen: l.doorrekeningen || 0, volledig: l.volledig || 0, aanvragen: (l.aanvragen || []).length,
+    }));
+    return res.json({ links });
+  });
+
+  app.post("/api/klantlink/:id/intrekken", requireInternalSession, (req, res) => {
+    if (!klantlinkAan(config)) return res.status(404).json({ error: "Niet beschikbaar." });
+    const id = String(req.params.id || "");
+    const eigen = klantlinks.vanAdviseur(req.internalSession.email).some((l) => l.id === id);
+    if (!eigen) return res.status(404).json({ error: "Link niet gevonden." });
+    klantlinks.werkBij(id, (l) => { l.ingetrokken_op = l.ingetrokken_op || new Date().toISOString(); });
+    return res.json({ ok: true });
+  });
+
+  app.get("/k/:token", (req, res) => {
+    const link = klantlinkAan(config) ? klantlinks.vindOpToken(String(req.params.token || "")) : null;
+    const adviseur = link ? vindAccount(link.adviseur_email) : null;
+    if (!link || !adviseur) {
+      res.status(404).setHeader("Content-Type", "text/html; charset=utf-8");
+      return res.send(`<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Link niet geldig</title></head>
+<body style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:60px auto;padding:0 20px;color:#1f2937;line-height:1.55;">
+<h1 style="font-size:22px;">Deze link werkt niet meer</h1>
+<p>De persoonlijke link is verlopen of ingetrokken. Neem contact op met uw hypotheekadviseur; die kan u een nieuwe link sturen.</p>
+</body></html>`);
+    }
+    if (!link.geopend_op) klantlinks.werkBij(link.id, (l) => { l.geopend_op = new Date().toISOString(); });
+    zetKlantCookie(res, link);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    return res.redirect(302, "/");
+  });
+
   /**
    * Mag dit gastaccount nog, voor deze soort rapport?
    *
@@ -2339,9 +2566,21 @@ export function createTenantApp(config) {
   }
 
 
-  app.post("/api/internal/full/render", requireInternalSession, async (req, res) => {
+  // De adviseur, of een klant met een persoonlijke link (lib/klantlinks.js). Voor de klant is
+  // "de sessie" die van zijn adviseur: het rapport telt mee voor diens tegoed, en de ruimte in
+  // de hypotheek volgt diens instelling. Wat de klant extra niet mag, staat in de route.
+  function requireInternalOfKlant(req, res, next) {
+    const klant = klantModus(req);
+    if (!klant) return requireInternalSession(req, res, next);
+    req.internalSession = { email: klant.adviseur.email, account: klant.adviseur, klantlink: klant.link };
+    return next();
+  }
+
+  app.post("/api/internal/full/render", requireInternalOfKlant, async (req, res) => {
     try {
-      const epaModel = req.body?.epa_model && typeof req.body.epa_model === "object" ? req.body.epa_model : null;
+      const klantLink = req.internalSession?.klantlink || null;
+      // Een klant uploadt geen opname; hij werkt met het adres van zijn link.
+      const epaModel = !klantLink && req.body?.epa_model && typeof req.body.epa_model === "object" ? req.body.epa_model : null;
       // Met een opname is het adres van de opname leidend en zijn de
       // formuliervelden aanvullend -- dezelfde regel als op de publieke
       // handoff (handleMidHandoff). Zonder deze gelijkschakeling kon een
@@ -2358,6 +2597,13 @@ export function createTenantApp(config) {
         Object.assign(errors, validateConfirmedDataBasic(confirmedData));
       }
       if (Object.keys(errors).length) return res.status(400).json({ error: "Ongeldige invoer.", field_errors: errors });
+      if (klantLink) {
+        if (!klantAdresMag(req, res, address)) return;
+        const { maxVolledig } = klantlinkInstellingen(config);
+        if ((klantLink.volledig || 0) >= maxVolledig) {
+          return res.status(429).json({ error: "Het volledige rapport voor uw woning is al aangevraagd. U ontvangt het per e-mail; neem bij vragen contact op met uw adviseur.", code: "klantlink_limiet" });
+        }
+      }
 
       // Het dagplafond. Pas hier, na de veldcontrole: een afgekeurd formulier
       // hoort geen plek van vandaag op te maken.
@@ -2382,10 +2628,16 @@ export function createTenantApp(config) {
         sourceMeta: {
           tenant_id: config.id,
           request_id: String(req.body?.request_id || "").trim(),
-          invoer: String(req.body?.source || "").trim(),
-          toestemming: req.body?.akkoord === true,
+          invoer: klantLink ? "klantlink" : String(req.body?.source || "").trim(),
+          toestemming: klantLink ? true : req.body?.akkoord === true,
+          // DE KLANTLINK (24-12-2026): het volledige rapport aan de klant gaat in BCC naar de
+          // adviseur en de opvolgpartij, net als de bevestiging van de aanvraag.
+          ...(klantlinkAan(config)
+            ? { klantlink: klantLink?.id || null, klantlink_bcc: [req.internalSession?.email, ...opvolgAdressenVoor(req)].filter(Boolean) }
+            : {}),
         },
       });
+      if (klantLink) klantlinks.werkBij(klantLink.id, (l) => { l.volledig = (l.volledig || 0) + 1; });
       postcodeVastleggen(address.postalcode, "volledig_aangevraagd");
       telGebeurtenis({ gebeurtenis: "volledig_rapport", tenant: config.id });
       return res.json(payload);
@@ -2722,10 +2974,14 @@ export function createTenantApp(config) {
   });
 
   app.get("/api/tenant", (req, res) => {
+    // Een klant met een persoonlijke link krijgt de config van de klantlink (configVoorKlant):
+    // vragen bij alle knoppen, rapport mailen en de verklaring met zijn adviseur erin.
+    const config = configVoorKlant(req);
+    const klant = klantModus(req);
     // De config zoals hij voor deze inlog geldt (OPVOLGPARTNERS): andere opvolgpartij of de standaard.
     // De variant op dit adres (lib/varianten.js), of de tenantconfig zelf op het gewone adres.
     const vcfg = configVoorVerzoek(config, req);
-    const pcfg = configVoorPartner(vcfg, opvolgpartnerVoor(readInternalSession(req)?.email || null, opvolgpartners));
+    const pcfg = configVoorPartner(vcfg, opvolgpartnerVoor(adviseurEmailVoor(req), opvolgpartners));
     // Betaalt de bezoeker op dit adres voor het advies? Een ingelogde adviseur nooit.
     const betaling = vcfg !== config && !readInternalSession(req) ? betaalVoorAdvies(vcfg) : null;
     const rapportBetaling = vcfg !== config && !readInternalSession(req) ? betaalVoorRapport(vcfg) : null;
@@ -2738,7 +2994,7 @@ export function createTenantApp(config) {
     // hier en niet in de pagina: het antwoord hangt aan een HttpOnly-cookie, die de pagina
     // zelf niet kan lezen.
     // De plaats van de poort, of false. Een ingelogde adviseur ziet hem nooit.
-    gegevensPoort: gegevensPoortAan() && !readInternalSession(req) ? poortPlaats() : false,
+    gegevensPoort: gegevensPoortAan() && !readInternalSession(req) && !klant ? poortPlaats() : false,
     brand: config.brand,
     contact: config.contact,
     // Het contactvenster leest de toestemmingstekst hier op, zodat hij niet in vier
@@ -2770,12 +3026,27 @@ export function createTenantApp(config) {
     // (kaart qAw3jcp4): de pagina kan de HttpOnly-sessiecookie niet zelf lezen.
     bestedingsruimte:
       config.report?.bestedingsruimte === true ||
-      bestedingsruimteAan(readInternalSession(req)?.email || null, {
+      bestedingsruimteAan(adviseurEmailVoor(req), {
         iedereen: bestedingsruimteIedereen,
         gebruikers: bestedingsruimteGebruikers,
         uit: bestedingsruimteUit,
       }),
     product: { name: config.product?.name || "", priceEur: Number(config.payment?.priceEur || 30) },
+    // DE KLANTLINK (lib/klantlinks.js, 24-12-2026). "adviseur": de deelknop staat in beeld.
+    // "klant": de balk, het vaste adres en de teksten bij de aanvragen. Anders false.
+    klantlink: !klantlinkAan(config)
+      ? false
+      : klant
+        ? {
+            modus: "klant",
+            adviseur: { naam: klant.adviseur.naam || "", kantoor: klant.adviseur.kantoor || "", weergave: adviseurWeergave(klant.adviseur) },
+            klantNaam: klant.link.klant_naam || "",
+            adres: klant.link.adres || null,
+            ...klantTeksten({ adviseur: klant.adviseur, partner: opvolgNaamVoor(req) }),
+          }
+        : readInternalSession(req)
+          ? { modus: "adviseur", adviseur: { naam: readInternalSession(req).account?.naam || "", kantoor: readInternalSession(req).account?.kantoor || "" } }
+          : false,
     });
   });
 
@@ -2783,6 +3054,7 @@ export function createTenantApp(config) {
     try {
       const address = normalizeAddressInput(req.body || {});
       if (!address.postalcode || !address.housenumber) return res.status(400).json({ error: "postalcode en housenumber zijn verplicht." });
+      if (!klantAdresMag(req, res, address)) return;
       // Elke ingevulde postcode, voor de conversie per postcode (lib/postcode_log.js).
       // Voor de aanroep: ook een adres dat daarna niet gevonden wordt, is ingevuld.
       postcodeVastleggen(address.postalcode, "opgezocht");
@@ -2908,7 +3180,9 @@ export function createTenantApp(config) {
       // instelling het snelle advies meetelt. Na de veldcontrole, zodat een
       // half ingevuld formulier geen plek opmaakt, en voor de aanroep, zodat
       // een geweigerde gast ons ook werkelijk niets kost.
-      const gast = readInternalSession(req)?.account || null;
+      // Bij een klantlink: alleen het adres van de link, en het tegoed van de adviseur.
+      if (!klantAdresMag(req, res, address)) return;
+      const gast = readInternalSession(req)?.account || klantModus(req)?.adviseur || null;
       const geweigerd = gastTegoedBlokkeert(gast, "snel");
       if (geweigerd) return res.status(429).json(geweigerd);
       // VOOR de aanroep tellen, en dat is een afweging. Loopt het opzoeken
@@ -3017,10 +3291,22 @@ export function createTenantApp(config) {
     if (!readInternalSession(req) && betaalVoorAdvies(configVoorVerzoek(config, req))) {
       return res.status(402).json({ error: "Op deze pagina is het advies beschikbaar na betaling.", code: "betaling_vereist" });
     }
+    // DE KLANTLINK: alleen de woning van de link, en een begrensd aantal doorrekeningen. De
+    // woninggegevens aanpassen en opnieuw laten rekenen mag (Dennis 24-12); een ander adres niet.
+    const klant = klantModus(req);
+    if (klant) {
+      const adres = normalizeAddressInput(req.body?.address || {});
+      if (!klantAdresMag(req, res, adres)) return;
+      const { maxDoorrekeningen } = klantlinkInstellingen(config);
+      if ((klant.link.doorrekeningen || 0) >= maxDoorrekeningen) {
+        return res.status(429).json({ error: "U hebt het advies voor uw woning vaak opnieuw laten berekenen. Neem contact op met uw adviseur als u nog iets wilt aanpassen.", code: "klantlink_limiet" });
+      }
+      klantlinks.werkBij(klant.link.id, (l) => { l.doorrekeningen = (l.doorrekeningen || 0) + 1; });
+    }
     const renderUrl = getReportRenderUrl();
     if (!renderUrl) return res.status(500).json({ error: "FULL_APP_RENDER_URL ontbreekt." });
     const upstream = renderUrl.replace(/\/api\/full\/render$/i, "/api/mid/stream");
-    const upstreamBody = JSON.stringify({ ...(req.body || {}), tenant: metVariantMerk(buildBrandPayload(readInternalSession(req)?.email || null), configVoorVerzoek(config, req)) });
+    const upstreamBody = JSON.stringify({ ...(req.body || {}), tenant: metVariantMerk(buildBrandPayload(adviseurEmailVoor(req)), configVoorVerzoek(config, req)) });
 
     // SSE response headers. Note: we do NOT set Connection: keep-alive
     // here — it's an HTTP/1.1 directive that's invalid in HTTP/2 (which
@@ -4212,6 +4498,9 @@ export function createTenantApp(config) {
 
   app.post("/api/lead", async (req, res) => {
     try {
+      // Een klant met een persoonlijke link: de config van de klantlink (configVoorKlant), met
+      // de vragen bij alle knoppen en de verklaring dat het rapport naar zijn adviseur gaat.
+      const config = configVoorKlant(req);
       const body = req.body || {};
 
       // Honeypot. Bots fill every field; real users never see this one.
@@ -4275,7 +4564,7 @@ export function createTenantApp(config) {
       // bij een tussenpersoon (contactToestemming.stand "vinkje") is dat een verplicht vinkje.
       // Met de toestemmingsstand van de variant op dit adres (lib/varianten.js); op het gewone
       // adres is configVoorVerzoek() de tenantconfig zelf.
-      const ct = contactToestemming(configVoorPartner(configVoorVerzoek(config, req), opvolgpartnerVoor(readInternalSession(req)?.email || null, opvolgpartners)));
+      const ct = contactToestemming(configVoorPartner(configVoorVerzoek(config, req), opvolgpartnerVoor(adviseurEmailVoor(req), opvolgpartners)));
       const ctStand = toestemmingStand(ct, sourcePage, Boolean(wensen));
       const ctGegeven = ctStand === "verklaring" || (Boolean(ctStand) && body.akkoord === true);
       const ctTekst = ctStand === "verklaring" ? ct.verklaring : ct.tekst;
@@ -4283,7 +4572,7 @@ export function createTenantApp(config) {
       // EEN ANDERE OPVOLGPARTIJ VOOR DEZE INLOG (OPVOLGPARTNERS, lib/opvolgpartners.js): met
       // toestemming gaat de lead naar haar adressen en noemt de mail haar naam. Zonder
       // toestemming blijft hij bij de tenant zelf (LEAD_EMAIL), net als bij de standaardpartner.
-      const leadPartner = opvolgpartnerVoor(readInternalSession(req)?.email || null, opvolgpartners);
+      const leadPartner = opvolgpartnerVoor(adviseurEmailVoor(req), opvolgpartners);
       const leadConfig = configVoorPartner(config, leadPartner);
 
       const errors = [];
@@ -4641,6 +4930,24 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
         reportContext.rows.push(["Betaald advies", `€ ${Number(betaaldAdvies.bedrag_eur || 0).toFixed(2).replace(".", ",")} via Mollie (${betaaldAdvies.mollie?.id || "-"})`]);
         reportContext.rows.push(["Contact gewenst", betaaldAdvies.contact_gewenst ? "Ja" : "Nee"]);
       }
+      // DE KLANTLINK (lib/klantlinks.js, Dennis 24-12-2026). Komt de aanvraag van een klant
+      // via zijn persoonlijke link, of van een ingelogde adviseur namens zijn klant, dan is het
+      // een proces met drie ontvangers: de klant (bevestiging, adviseur en opvolgpartij in BCC),
+      // de opvolgpartij (deze leadmail, voor het CRM) en de adviseur (kopie met het blok voor
+      // het financieringsadvies). Een dossiernummer verbindt de drie.
+      const KLANTLINK_BRONNEN = new Set(["offerte_aanvraag", "scenario_keuze", "snel_rapport_download", "volledig_rapport", "mid_report_full_cta"]);
+      const klantSessie = klantModus(req);
+      const namensSessie = !klantSessie && klantlinkAan(config) ? readInternalSession(req) : null;
+      const klAdviseur = !isPoort && KLANTLINK_BRONNEN.has(sourcePage)
+        ? (klantSessie?.adviseur || namensSessie?.account || null)
+        : null;
+      const dossier = klAdviseur ? dossierNummer() : "";
+      if (klAdviseur && reportContext && Array.isArray(reportContext.rows)) {
+        reportContext.rows.push(["Hypotheekadviseur", [adviseurWeergave(klAdviseur), klAdviseur.email].filter(Boolean).join(", ")]);
+        reportContext.rows.push(["Dossiernummer", dossier]);
+        reportContext.rows.push(["Via", klantSessie ? "Persoonlijke link van de adviseur (klant vulde zelf in)" : "Adviseur namens de klant"]);
+      }
+
       if (magMailen) await sendLeadEmail({
         firstName,
         lastName,
@@ -4676,7 +4983,9 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
       // de bijlage van de leadmail hierboven, dus er wordt niets opnieuw gemaakt.
       let rapportGemaild = false;
       // Ook op de website als de tenant features.rapportMailen aan heeft (Dennis, 22-12-2026).
-      if ((kanaal === "kiosk" || config?.features?.rapportMailen === true) && sourcePage === "snel_rapport_download") {
+      // Met de klantlink stuurt het blok hieronder de bevestiging met het rapport, in BCC naar
+      // adviseur en opvolgpartij; dan niet ook nog deze mail.
+      if (!klAdviseur && (kanaal === "kiosk" || config?.features?.rapportMailen === true) && sourcePage === "snel_rapport_download") {
         const pdf = attachments.find((a) => /\.pdf$/i.test(a.filename || ""));
         // Bij een betaald advies heeft de klant het rapport al per mail (startAdviesRapport).
         if (pdf && !betaaldAdvies) {
@@ -4687,6 +4996,44 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
             // eslint-disable-next-line no-console
             console.warn("[lead] snel rapport mailen (zuil) mislukt:", e?.message || e);
           }
+        }
+      }
+
+      if (klAdviseur) {
+        const partnerNaam = opvolgNaamVoor(req);
+        const bijlagen = attachments
+          .filter((a) => /\.pdf$/i.test(a.filename || ""))
+          .map((a) => ({
+            filename: String(a.filename || "rapport.pdf").replace(/^snel_rapport_/, "snel_verduurzamingsinzicht_"),
+            content: Buffer.isBuffer(a.content) ? a.content.toString("base64") : a.content,
+          }));
+        const klantNaam = [firstName, lastName].filter(Boolean).join(" ") || klantSessie?.link?.klant_naam || "";
+        try {
+          await verstuurMail(bouwKlantBevestiging({
+            config, adviseur: klAdviseur, partner: partnerNaam, klantNaam, klantEmail: email, adres: leadAdres,
+            bron: sourcePage, wensen, dossier, bijlagen,
+            bcc: [klAdviseur.email, ...opvolgAdressenVoor(req)],
+          }), "Klantbevestiging");
+          if (sourcePage === "snel_rapport_download" && bijlagen.length) rapportGemaild = true;
+        } catch (e) {
+          // eslint-disable-next-line no-console
+          console.warn("[klantlink] bevestiging aan de klant mislukt:", e?.message || e);
+        }
+        try {
+          await verstuurMail(bouwAdviseurKopie({
+            config, adviseur: klAdviseur, partner: partnerNaam, klantNaam, klantEmail: email, klantTelefoon: phone,
+            adres: leadAdres, bron: sourcePage, wensen, dossier, bijlagen,
+            scenarios: leesScenarioSamenvatting(ctxIn.scenarioSamenvatting),
+            namensKlant: !klantSessie,
+          }), "Kopie aan de adviseur");
+        } catch (e) {
+          // eslint-disable-next-line no-console
+          console.warn("[klantlink] kopie aan de adviseur mislukt:", e?.message || e);
+        }
+        if (klantSessie) {
+          klantlinks.werkBij(klantSessie.link.id, (l) => {
+            l.aanvragen = [...(l.aanvragen || []), { op: new Date().toISOString(), bron: sourcePage, dossier }].slice(-20);
+          });
         }
       }
 

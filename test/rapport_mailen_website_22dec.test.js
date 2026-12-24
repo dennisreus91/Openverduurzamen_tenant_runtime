@@ -12,7 +12,7 @@ test("/api/tenant geeft rapportMailen door", () => {
 });
 
 test("de lead mailt het rapport ook buiten de zuil als de vlag aan staat", () => {
-  assert.match(index, /if \(\(kanaal === "kiosk" \|\| config\?\.features\?\.rapportMailen === true\) && sourcePage === "snel_rapport_download"\)/);
+  assert.match(index, /if \((?:!klAdviseur && )?\(kanaal === "kiosk" \|\| config\?\.features\?\.rapportMailen === true\) && sourcePage === "snel_rapport_download"\)/);
   assert.match(index, /config, addressLine: leadAdres, kanaal \}\)/);
 });
 

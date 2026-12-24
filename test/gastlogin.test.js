@@ -114,7 +114,7 @@ function verwachtBinnen(res, bericht = "hoort binnen te zijn") {
 
 test("een regel met drie velden levert een account met eigen limiet", () => {
   const { accounts, klachten } = leesGastlogins({ GASTLOGINS: "Demo@Klant.NL|Wacht|2" });
-  assert.deepEqual(accounts, [{ email: "demo@klant.nl", wachtwoord: "Wacht", dagmax: 2, maandmax: null, telt: "beide" }]);
+  assert.deepEqual(accounts, [{ email: "demo@klant.nl", wachtwoord: "Wacht", dagmax: 2, maandmax: null, telt: "beide", naam: "", kantoor: "" }]);
   assert.deepEqual(klachten, []);
 });
 

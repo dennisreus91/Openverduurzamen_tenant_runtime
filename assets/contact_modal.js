@@ -1330,6 +1330,12 @@
             ? "Uw gegevens zijn ontvangen, maar het rapport kon niet worden gemaild. Vraag een medewerker in de winkel om het voor u te versturen."
             : "Uw gegevens zijn ontvangen, maar het rapport kon niet worden gemaild. Wij sturen het u zo snel mogelijk alsnog toe.";
         }
+        // DE KLANTLINK (24-12-2026): na elke aanvraag de volgende stap, dat de hypotheekadviseur
+        // contact opneemt over de financiering. De zin komt van /api/tenant (lib/klantlinks.js).
+        const kl = tenantData && tenantData.klantlink;
+        if (kl && kl.modus === "klant" && kl.volgendeStap && successBox && huidigeBron !== POORT_BRON) {
+          successBox.textContent = (successBox.textContent || "").trim() + " " + kl.volgendeStap;
+        }
         successBox?.removeAttribute("hidden");
         notifyHeightChange();
         // De pagina mag hierna nog iets doen met dezelfde gegevens -- bij

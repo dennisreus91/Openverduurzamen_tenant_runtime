@@ -192,6 +192,6 @@ test("rapportbetaling.js: alleen actief met betaalVoorRapport; Mollie buiten het
 test("de scenario's en het volledige rapport in de merkkleuren van de variant (3.60.1)", () => {
   const index = fs.readFileSync(new URL("../index.js", import.meta.url), "utf8");
   assert.match(index, /function metVariantMerk\(payload, vcfg\) \{\s*return vcfg && vcfg !== config && vcfg\.brand \? \{ \.\.\.payload, brand: vcfg\.brand \} : payload;/);
-  assert.match(index, /tenant: metVariantMerk\(buildBrandPayload\(readInternalSession\(req\)\?\.email \|\| null\), configVoorVerzoek\(config, req\)\)/);
+  assert.match(index, /tenant: metVariantMerk\(buildBrandPayload\((?:readInternalSession\(req\)\?\.email \|\| null|adviseurEmailVoor\(req\))\), configVoorVerzoek\(config, req\)\)/);
   assert.match(index, /order\.source_meta\?\.variant \? configVoorVariant\(config, order\.source_meta\.variant\) : null/);
 });
