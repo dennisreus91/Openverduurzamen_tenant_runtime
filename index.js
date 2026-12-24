@@ -63,7 +63,7 @@ import { leesOpvolgpartners, opvolgpartnerVoor, configVoorPartner } from "./lib/
 import { leesBestedingsruimteGebruikers, leesBestedingsruimteUit, bestedingsruimteAan, bestedingsruimteVoorIedereen } from "./lib/bestedingsruimte_gebruikers.js";
 import { leesGastlogins, teltSnel, teltVolledig, teltUitleg, limietTekst, tegoedStand, volgendeMaandTekst } from "./lib/gastlogins.js";
 import { maakSnelheidsgrens } from "./lib/snelheidsgrens.js";
-import { configVoorVerzoek, configVoorVariant, betaalVoorAdvies } from "./lib/varianten.js";
+import { configVoorVerzoek, configVoorVariant, betaalVoorAdvies, betaalVoorRapport } from "./lib/varianten.js";
 import { nieuwAdviesId, nieuwAdviesToken, maakAdviesOrder, adviesOrder, wijzigAdviesOrder, tokenKlopt, statusUitMollie, publiekeAdviesView, leesAdviesStroom } from "./lib/advies_orders.js";
 
 // ---------------------------------------------------------------------------
@@ -1156,22 +1156,26 @@ export function createTenantApp(config) {
     return Object.keys(uit).length ? uit : null;
   }
 
-  async function createPaymentOrder({ req, email, address, confirmedData, sourceMeta = null, epaModel = null, opnameCorrecties = null }) {
+  // `afwijkend` (betaalde variant, /api/full/betaling): eigen bedrag, omschrijving en
+  // terugkeeradres. Zonder dat argument precies het oude gedrag.
+  async function createPaymentOrder({ req, email, address, confirmedData, sourceMeta = null, epaModel = null, opnameCorrecties = null, afwijkend = null }) {
     const baseUrl = getBaseUrl(req);
     const orderId = newOrderId();
     const downloadToken = newOrderToken();
-    const amount = Number(config?.payment?.priceEur || 30);
+    const amount = Number(afwijkend?.amountEur || config?.payment?.priceEur || 30);
     const productName = config?.product?.name || "Volledig Verduurzamingsinzicht";
-    const description = fillTemplate(
-      config?.payment?.description || "{{PRODUCT_NAME}} {{ORDER_ID}}",
-      { PRODUCT_NAME: productName, ORDER_ID: orderId }
-    );
+    const description = afwijkend?.description
+      ? `${afwijkend.description} ${orderId}`.slice(0, 255)
+      : fillTemplate(
+        config?.payment?.description || "{{PRODUCT_NAME}} {{ORDER_ID}}",
+        { PRODUCT_NAME: productName, ORDER_ID: orderId }
+      );
     const redirectPath = config?.product?.redirectAfterPaymentPath || "/full_done.html";
 
     const payment = await createMolliePayment({
       amountEur: amount,
       description,
-      redirectUrl: `${baseUrl}${redirectPath}?order_id=${encodeURIComponent(orderId)}`,
+      redirectUrl: afwijkend?.redirectUrl ? afwijkend.redirectUrl(orderId) : `${baseUrl}${redirectPath}?order_id=${encodeURIComponent(orderId)}`,
       webhookUrl: `${baseUrl}/api/full/webhook/mollie`,
       metadata: { order_id: orderId, tenant_id: config.id },
     });
@@ -2413,6 +2417,11 @@ export function createTenantApp(config) {
   app.post("/api/full/aanvraag", async (req, res) => {
     try {
       const sessie = readInternalSession(req);
+      // In de betaalde variant kost het volledige rapport geld: daar loopt het via
+      // /api/full/betaling, niet via deze gratis aanvraag.
+      if (!sessie && betaalVoorRapport(configVoorVerzoek(config, req))) {
+        return res.status(402).json({ error: "Het volledige rapport vraagt u hier aan met een betaling.", code: "betaling_vereist" });
+      }
       const poort = sessie ? null : leesPoort(req);
       if (!sessie && !poort) {
         return res.status(401).json({
@@ -2710,10 +2719,11 @@ export function createTenantApp(config) {
     const pcfg = configVoorPartner(vcfg, opvolgpartnerVoor(readInternalSession(req)?.email || null, opvolgpartners));
     // Betaalt de bezoeker op dit adres voor het advies? Een ingelogde adviseur nooit.
     const betaling = vcfg !== config && !readInternalSession(req) ? betaalVoorAdvies(vcfg) : null;
+    const rapportBetaling = vcfg !== config && !readInternalSession(req) ? betaalVoorRapport(vcfg) : null;
     return res.json({
     id: config.id,
     // Alleen op het adres van een variant; op het gewone adres staan deze velden er niet.
-    ...(vcfg !== config ? { variant: vcfg.variant, betaalVoorAdvies: betaling || false } : {}),
+    ...(vcfg !== config ? { variant: vcfg.variant, betaalVoorAdvies: betaling || false, betaalVoorRapport: rapportBetaling || false } : {}),
     // Moet de pagina de gegevenspoort tonen? Twee dingen bij elkaar: staat hij aan voor
     // deze tenant, en is de bezoeker geen ingelogde adviseur. Die tweede voorwaarde hoort
     // hier en niet in de pagina: het antwoord hangt aan een HttpOnly-cookie, die de pagina
@@ -3891,29 +3901,109 @@ export function createTenantApp(config) {
     } catch (e) { return res.status(500).json({ error: e?.message || String(e) }); }
   });
 
+  // De Mollie-status op een bestelling zetten en bij betaald het rapport starten. Gedeeld
+  // door de webhook en de statusvraag van de betaalde variant (/api/full/betaling/:id).
+  async function verwerkFullBetaling(paymentId) {
+    const payment = await getMolliePayment(paymentId);
+    const orderId = String(payment?.metadata?.order_id || "").trim();
+    if (!orderId) return null;
+    const order = getOrderById(orderId);
+    if (!order) return null;
+    const bijgewerkt = mergeOrder(order.id, (current) => ({
+      ...current,
+      payment: { ...(current.payment || {}), id: payment.id, status: payment.status, paid_at: payment.paidAt || current.payment?.paid_at || null },
+      status:
+        payment.status === "paid" ? "paid"
+        : payment.status === "authorized" ? "paid"
+        : payment.status === "failed" ? "failed"
+        : payment.status === "canceled" ? "canceled"
+        : current.status,
+      paid_at: payment.paidAt || current.paid_at || null,
+    }));
+    if (["paid", "authorized"].includes(payment.status)) triggerBackgroundProcessing(order.id);
+    return bijgewerkt || getOrderById(order.id);
+  }
+
   app.post("/api/full/webhook/mollie", async (req, res) => {
     try {
       const paymentId = String(req.body?.id || req.query?.id || "").trim();
       if (!paymentId) return res.status(200).send("ok");
-      const payment = await getMolliePayment(paymentId);
-      const orderId = String(payment?.metadata?.order_id || "").trim();
-      if (!orderId) return res.status(200).send("ok");
-      const order = getOrderById(orderId);
-      if (!order) return res.status(200).send("ok");
-      mergeOrder(order.id, (current) => ({
-        ...current,
-        payment: { ...(current.payment || {}), id: payment.id, status: payment.status, paid_at: payment.paidAt || current.payment?.paid_at || null },
-        status:
-          payment.status === "paid" ? "paid"
-          : payment.status === "authorized" ? "paid"
-          : payment.status === "failed" ? "failed"
-          : payment.status === "canceled" ? "canceled"
-          : current.status,
-        paid_at: payment.paidAt || current.paid_at || null,
-      }));
-      if (["paid", "authorized"].includes(payment.status)) triggerBackgroundProcessing(order.id);
+      await verwerkFullBetaling(paymentId);
       return res.status(200).send("ok");
     } catch { return res.status(200).send("ok"); }
+  });
+
+  // HET VOLLEDIGE RAPPORT BETALEN IN DE BETAALDE VARIANT (Dennis, 24 december 2026). De
+  // scenario's zijn daar gratis; wie het volledige rapport wil, betaalt via Mollie. Na de
+  // betaling loopt het als elke betaalde bestelling: de webhook hierboven start het rapport
+  // en de bezoeker krijgt het per e-mail. Alleen op het adres van een variant met
+  // `betaalVoorRapport` (lib/varianten.js); elders 404.
+  app.post("/api/full/betaling", async (req, res) => {
+    try {
+      const vcfg = configVoorVerzoek(config, req);
+      const betaling = vcfg !== config ? betaalVoorRapport(vcfg) : null;
+      if (!betaling) return res.status(404).json({ error: "Niet beschikbaar op deze pagina." });
+      const b = req.body || {};
+      const email = String(b.email || "").trim().slice(0, 200);
+      const telefoon = String(b.telefoon || "").trim().slice(0, 40);
+      const address = normalizeAddressInput(b.address || {});
+      const epaModel = b.epa_model && typeof b.epa_model === "object" ? b.epa_model : null;
+      const confirmedData = normalizeConfirmedDataInput(b.confirmed_data || {});
+      const fouten = {};
+      if (!validateEmail(email)) fouten.email = "Geldig e-mailadres is verplicht.";
+      if (telefoon && telefoon.replace(/\D/g, "").length < 6) fouten.telefoon = "Het telefoonnummer is niet geldig.";
+      if (b.akkoord_voorwaarden !== true) fouten.akkoord_voorwaarden = "Akkoord met de algemene voorwaarden is verplicht.";
+      if (!address.postalcode || !address.housenumber) fouten.adres = "Postcode en huisnummer ontbreken.";
+      if (!epaModel) Object.assign(fouten, validateConfirmedDataBasic(confirmedData));
+      if (Object.keys(fouten).length) return res.status(400).json({ error: Object.values(fouten).join(" "), field_errors: fouten });
+
+      const token = nieuwAdviesToken();
+      const base = variantBaseUrl(req);
+      const payload = await createPaymentOrder({
+        req, email, address, confirmedData, epaModel,
+        opnameCorrecties: leesOpnameCorrecties(b.opname_correcties),
+        afwijkend: {
+          amountEur: betaling.priceEur,
+          description: betaling.omschrijving,
+          redirectUrl: (id) => `${base}/?rapport=${encodeURIComponent(id)}&t=${token}`,
+        },
+        sourceMeta: {
+          source: "betaald_rapport",
+          tenant_id: config.id,
+          variant: vcfg.variant,
+          request_id: String(b.request_id || "").trim(),
+          toestemming: b.contact_gewenst === true,
+          betaal_token: token,
+          klant: { naam: String(b.naam || "").trim().slice(0, 120), telefoon },
+        },
+      });
+      postcodeVastleggen(address.postalcode, "volledig_aangevraagd");
+      return res.json({ id: payload.order_id, token, checkout_url: payload.checkout_url });
+    } catch (e) {
+      console.warn("[rapportbetaling] aanmaken mislukt:", e?.message || e);
+      return res.status(500).json({ error: "De betaling kon niet worden gestart. Probeer het opnieuw." });
+    }
+  });
+
+  // De stand van een betaald volledig rapport voor de pagina. Alleen met het token uit het
+  // terugkeeradres; geeft geen e-mailadres of downloadlink terug. Mist de webhook nog, dan
+  // vraagt dit Mollie zelf (alleen zolang de bestelling op betalen wacht).
+  app.get("/api/full/betaling/:id", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    let order = getOrderById(String(req.params.id || ""));
+    const t = String(req.query?.t || "");
+    const verwacht = String(order?.source_meta?.betaal_token || "");
+    const klopt = order && verwacht && t.length === verwacht.length
+      && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(verwacht));
+    if (!klopt) return res.status(404).json({ error: "Bestelling niet gevonden." });
+    if (order.status === "payment_created" && order.payment?.id) {
+      try { order = (await verwerkFullBetaling(order.payment.id)) || order; } catch (_) {}
+    }
+    const st = String(order.status || "");
+    const stand = st === "payment_created" ? "wacht_op_betaling"
+      : ["failed", "canceled", "expired"].includes(st) ? "niet_betaald"
+      : "betaald";
+    return res.json({ id: order.id, stand, status: st, lead_verstuurd: Boolean(order.lead_at), mailed: Boolean(order.mailed_at) });
   });
 
   app.post("/api/full/process-order/:id", requireAdminKey, async (req, res) => {
@@ -4134,6 +4224,23 @@ export function createTenantApp(config) {
         if (o.lead_at) return res.json({ ok: true, al_gemeld: true });
         betaaldAdvies = o;
       }
+      // DE LEAD BIJ EEN BETAALD VOLLEDIG RAPPORT (betaalde variant, /api/full/betaling). De
+      // browser stuurt hem zodra de betaling binnen is, met het ordernummer en het token uit
+      // het terugkeeradres. Een bestelling meldt maar een keer.
+      let betaaldRapport = null;
+      if (body.rapportOrder && typeof body.rapportOrder === "object") {
+        const o = getOrderById(String(body.rapportOrder.id || ""));
+        const verwacht = String(o?.source_meta?.betaal_token || "");
+        const t = String(body.rapportOrder.t || "");
+        const klopt = o && o.source_meta?.source === "betaald_rapport" && verwacht && t.length === verwacht.length
+          && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(verwacht));
+        if (!klopt || ["payment_created", "failed", "canceled", "expired"].includes(o.status)) {
+          return res.status(404).json({ ok: false, error: "Betaald rapport niet gevonden." });
+        }
+        if (o.lead_at) return res.json({ ok: true, al_gemeld: true });
+        betaaldRapport = o;
+      }
+      const betaald = betaaldAdvies || betaaldRapport;
 
       const firstName = String(body.firstName || "").trim().slice(0, 80);
       const lastName  = String(body.lastName  || "").trim().slice(0, 80);
@@ -4176,8 +4283,8 @@ export function createTenantApp(config) {
       // wil, hoort geen telefoonnummer te hoeven geven; wie om een gesprek vraagt wel. Het
       // venster vraagt dan één naamveld, dat in firstName binnenkomt.
       // Bij een betaald advies is alleen het e-mailadres verplicht (Dennis 23-12).
-      const naamVerplicht = !wensen && !betaaldAdvies;
-      const telefoonVerplicht = !betaaldAdvies && (!wensen || wensen.expertGesprek === true);
+      const naamVerplicht = !wensen && !betaald;
+      const telefoonVerplicht = !betaald && (!wensen || wensen.expertGesprek === true);
       if (naamVerplicht && !firstName) errors.push("Voornaam is verplicht.");
       if (naamVerplicht && !lastName)  errors.push("Achternaam is verplicht.");
       if (!email || !/^\S+@\S+\.\S+$/.test(email)) errors.push("Geldig e-mailadres is verplicht.");
@@ -4517,6 +4624,10 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
         naam: [firstName, lastName].filter(Boolean).join(" "),
         email,
       });
+      if (betaaldRapport && reportContext) {
+        reportContext.rows.push(["Betaald volledig rapport", `€ ${Number(betaaldRapport.amount_eur || 0).toFixed(2).replace(".", ",")} via Mollie (${betaaldRapport.payment?.id || "-"})`]);
+        reportContext.rows.push(["Contact gewenst", betaaldRapport.source_meta?.toestemming ? "Ja" : "Nee"]);
+      }
       if (betaaldAdvies && reportContext) {
         reportContext.rows.push(["Betaald advies", `€ ${Number(betaaldAdvies.bedrag_eur || 0).toFixed(2).replace(".", ",")} via Mollie (${betaaldAdvies.mollie?.id || "-"})`]);
         reportContext.rows.push(["Contact gewenst", betaaldAdvies.contact_gewenst ? "Ja" : "Nee"]);
@@ -4626,6 +4737,7 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
       // krijgen. De cookie zegt niets meer dan: deze browser gaf dit e-mailadres.
       zetPoortCookie(res, { email, naam: [firstName, lastName].filter(Boolean).join(" ") });
       if (betaaldAdvies) wijzigAdviesOrder(betaaldAdvies.id, (o) => ({ ...o, lead_at: new Date().toISOString(), lead_gemaild: magMailen }));
+      if (betaaldRapport) mergeOrder(betaaldRapport.id, (o) => ({ ...o, lead_at: new Date().toISOString(), lead_gemaild: magMailen }));
       // De download telt mee in de conversie per postcode. De aanvraag van het volledige
       // rapport legt /api/full/aanvraag zelf vast, zodat die niet dubbel telt.
       if (sourcePage === "snel_rapport_download") {
