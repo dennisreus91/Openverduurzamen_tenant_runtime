@@ -114,3 +114,11 @@ test("zonder rapportvraag noemt de uitleg bij Kies dit scenario alleen de offert
   assert.match(MODAL, /vraagtRapport\(source\)\s*\? "Geef aan of u het volledige rapport/);
   assert.match(MODAL, /: "Geef aan of u offertes wilt\."\)/);
 });
+
+test("opvolging.offerteUitleg: false laat de partnerzin in het offerteformulier weg (Dennis 24-12)", () => {
+  assert.deepEqual(opvolging({ opvolging: { partner: "WWW", uitleg: "Vrijblijvend: {partner}.", offerteUitleg: false } }),
+    { partner: "WWW", uitleg: "Vrijblijvend: WWW.", offerteUitleg: false });
+  const modal = fs.readFileSync(new URL("../assets/contact_modal.js", import.meta.url), "utf-8");
+  assert.match(modal, /opv\.offerteUitleg === false \? "" : " Uw aanvraag gaat naar "/);
+  assert.match(modal, /offerteModus && opv && opv\.offerteUitleg === false \? "" : uitleg/);
+});
