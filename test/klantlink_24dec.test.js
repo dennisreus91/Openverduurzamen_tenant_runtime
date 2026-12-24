@@ -330,3 +330,9 @@ test("het venster zet de volgende stap onder de bedankregel; de pagina laadt kla
   assert.match(ASSET, /Link kopi\\u00ebren/);
   assert.match(ASSET, /openContactModal\("snel_rapport_download"\)/);
 });
+
+test("klantmodus: de downloadknop heet 'Rapport naar uw e-mail' (Dennis 24-12)", () => {
+  const js = fs.readFileSync(new URL("../assets/klantlink.js", import.meta.url), "utf-8");
+  assert.ok(js.includes('b.textContent = "Rapport naar uw e-mail"'));
+  assert.ok(!js.includes('b.textContent = "Rapport mailen"'));
+});
