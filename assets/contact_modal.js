@@ -577,9 +577,10 @@
             : "Geef aan of u offertes wilt.")
           : "Kies een of meer scenario's waarvoor u een offerte wilt; de offerte wordt op basis van het hele scenario opgemaakt." +
             // Zegt het akkoordvinkje al wie contact opneemt (opvolging.offerteUitleg: false, DER,
-            // Dennis 24-12-2026), dan niet nog eens hier.
+            // Dennis 24-12-2026), dan niet nog eens hier. Dan ook geen "Dit is vrijblijvend"-zin,
+            // ook niet bij "Kies dit scenario".
             (opv && opv.offerteUitleg === false ? "" : " Uw aanvraag gaat naar " + escapeHtml(wie) + "; zij of een van hun partners neemt contact met u op over de offertes.")) +
-          (offerteModus && opv && opv.offerteUitleg === false ? "" : uitleg);
+          (opv && opv.offerteUitleg === false ? "" : uitleg);
         if (successBox) successBox.textContent = scenarioModus
           ? "Dank u wel. Uw keuze is ontvangen."
           : "Dank u wel. Uw offerteaanvraag is ontvangen; " + wie + " of een van hun partners neemt contact met u op.";
