@@ -39,15 +39,15 @@
     ".ovDeelVenster h2{margin:0 0 6px;font-size:19px;}",
     ".ovDeelVenster p{margin:0 0 12px;color:#475569;}",
     ".ovDeelVenster__kanalen{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 14px;}",
-    ".ovDeelVenster__kanaal{border:1.5px solid #cbd5e1;background:#fff;border-radius:10px;padding:12px;font:600 14px system-ui,Arial,sans-serif;cursor:pointer;}",
+    ".ovDeelVenster__kanaal{border:1.5px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:10px;padding:12px;font:600 14px system-ui,Arial,sans-serif;cursor:pointer;}",
     ".ovDeelVenster__kanaal[aria-pressed='true']{border-color:#159a5b;background:#ecfdf3;color:#0f6a3f;}",
     ".ovDeelVenster label{display:block;font-weight:600;margin:10px 0 4px;}",
     ".ovDeelVenster input[type=text],.ovDeelVenster input[type=email],.ovDeelVenster input[type=tel]{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font:14px system-ui,Arial,sans-serif;}",
     ".ovDeelVenster__woning{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:9px 11px;margin:12px 0 4px;font-size:13px;}",
     ".ovDeelVenster__acties{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;}",
     ".ovDeelVenster__acties button{border-radius:9px;padding:10px 16px;font:600 14px system-ui,Arial,sans-serif;cursor:pointer;border:1.5px solid #159a5b;}",
-    ".ovDeelVenster__verstuur{background:#159a5b;color:#fff;}",
-    ".ovDeelVenster__kopieer{background:#fff;color:#0f6a3f;}",
+    ".ovDeelVenster__verstuur{background:#159a5b!important;color:#fff!important;}",
+    ".ovDeelVenster__kopieer{background:#fff!important;color:#0f6a3f!important;}",
     ".ovDeelVenster__sluit{position:absolute;right:14px;top:10px;border:0;background:none;font-size:22px;cursor:pointer;color:#64748b;}",
     ".ovDeelVenster__fout{color:#b91c1c;margin-top:10px;}",
     ".ovDeelVenster__ok{color:#0f6a3f;margin-top:10px;font-weight:600;}",
@@ -259,9 +259,10 @@
     var vinkWoning = null;
     if (woning) {
       var lw = element("label", {});
-      lw.style.cssText = "display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:0;";
+      lw.style.cssText = "display:flex!important;width:auto;gap:8px;align-items:flex-start;font-weight:400;margin:0;";
       vinkWoning = element("input", { type: "checkbox" });
       vinkWoning.checked = true;
+      vinkWoning.style.cssText = "width:18px!important;height:18px!important;min-width:18px;margin:2px 0 0;padding:0;flex:0 0 18px;";
       lw.appendChild(vinkWoning);
       lw.appendChild(element("span", {}, "Woning meesturen: " + adresTekst(woning.address) + ". Uw klant ziet dan alleen deze woning en kan de gegevens aanpassen."));
       woningBlok.appendChild(lw);
