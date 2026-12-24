@@ -125,31 +125,102 @@
   // ---------------------------------------------------------------------
   // Het venster bij "Volledig rapport aanvragen"
   // ---------------------------------------------------------------------
+  // EEN POPUP, ZOALS DE ANDERE AANVRAAGFORMULIEREN (Dennis, 24 december 2026). Het venster
+  // gebruikt de klassen van het contactvenster (contactModal, __backdrop, __dialog, __close),
+  // zodat het er net zo uitziet als "Offertes aanvragen" en "Rapport mailen". De inline
+  // stijlen zijn de terugval voor een pagina zonder die css.
+  //
+  // In een meegroeiende iframe (ingebed op een andere site) staat position:fixed bovenaan
+  // de iframe, mogelijk ver boven het scherm. Net als het contactvenster vragen we de pagina
+  // eromheen welk deel in beeld is (ov-zicht-vraag / ov-zicht) en zetten we het venster daar.
   var openKaart = null;
+  var zichtWacht = null;
+
+  if (typeof window.addEventListener === "function") window.addEventListener("message", function (e) {
+    if (e.source !== window.parent || !e.data || typeof e.data !== "object") return;
+    if (e.data.type === "ov-zicht" && zichtWacht) {
+      var terug = zichtWacht;
+      zichtWacht = null;
+      var top = Number(e.data.top), hoogte = Number(e.data.hoogte);
+      terug(isFinite(top) && isFinite(hoogte) && hoogte > 0 ? { top: top, hoogte: hoogte } : null);
+    }
+  });
+
+  function vraagZicht(terug) {
+    if (!ingebed()) return terug(null);
+    var klaar = false;
+    var eens = function (z) { if (klaar) return; klaar = true; terug(z); };
+    zichtWacht = eens;
+    try {
+      var ouder = new URLSearchParams(location.search).get("parentOrigin") || "*";
+      window.parent.postMessage({ type: "ov-zicht-vraag" }, ouder);
+    } catch (_) {}
+    setTimeout(function () {
+      if (klaar) return;
+      zichtWacht = null;
+      if (typeof IntersectionObserver !== "function") return eens(null);
+      try {
+        var io = new IntersectionObserver(function (entries) {
+          io.disconnect();
+          var r = entries && entries[0] && entries[0].intersectionRect;
+          eens(r && r.height > 0 ? { top: r.top, hoogte: r.height } : null);
+        });
+        io.observe(document.documentElement);
+      } catch (_) { eens(null); }
+    }, 250);
+  }
+
+  function plaatsInBeeld(dialog) {
+    vraagZicht(function (z) {
+      if (!z || !openKaart || !dialog.isConnected) return;
+      if (z.top <= 1 && z.hoogte >= window.innerHeight - 1) return;
+      var marge = 12;
+      var ruimte = Math.max(240, z.hoogte - 2 * marge);
+      dialog.style.maxHeight = Math.round(ruimte) + "px";
+      var hoogte = Math.min(dialog.scrollHeight, ruimte);
+      dialog.style.marginTop = Math.round(z.top + marge + Math.max(0, (ruimte - hoogte) / 2)) + "px";
+    });
+  }
+
+  function opEscape(e) { if (e.key === "Escape") sluit(); }
 
   function sluit() {
     if (openKaart && openKaart.parentNode) openKaart.parentNode.removeChild(openKaart);
     openKaart = null;
+    try { document.body.classList.remove("modal-open"); } catch (_) {}
+    document.removeEventListener("keydown", opEscape);
   }
 
-  function kaartBasis(doel) {
+  function kaartBasis() {
     sluit();
-    var achter = el("div", { "class": "ovRapportBetaal", role: "region", "aria-labelledby": "ovRapportBetaalTitel",
-      style: "display:flex;justify-content:center;padding:8px 0 16px;" });
-    var kaart = el("div", { style: "background:#fff;max-width:600px;width:100%;box-sizing:border-box;border:1px solid #e2e8f0;border-radius:14px;padding:22px 22px 18px;box-shadow:0 8px 24px rgba(15,23,42,.08);font-size:15px;line-height:1.5;font-family:inherit;color:#0f172a;" });
+    var achter = el("div", { "class": "contactModal is-open ovRapportBetaal", role: "dialog", "aria-modal": "true", "aria-labelledby": "ovRapportBetaalTitel",
+      style: "position:fixed;inset:0;z-index:10000;display:block;" });
+    var schaduw = el("div", { "class": "contactModal__backdrop", style: "position:absolute;inset:0;background:rgba(15,23,42,.45);" });
+    var kaart = el("div", { "class": "contactModal__dialog", style: "position:relative;background:#fff;max-width:600px;width:calc(100% - 28px);box-sizing:border-box;margin:6vh auto;max-height:88vh;overflow:auto;border-radius:14px;padding:22px 22px 18px;box-shadow:0 20px 50px rgba(15,23,42,.25);font-size:15px;line-height:1.5;font-family:inherit;color:#0f172a;" });
+    var kruis = el("button", { type: "button", "class": "contactModal__close", "aria-label": "Sluiten",
+      style: "position:absolute;top:8px;right:10px;width:34px;height:34px;border:0;background:transparent;font-size:26px;line-height:1;color:#64748b;cursor:pointer;border-radius:8px;" }, ["\u00d7"]);
+    kruis.addEventListener("click", sluit);
+    schaduw.addEventListener("click", sluit);
+    achter.appendChild(schaduw);
     achter.appendChild(kaart);
-    var plek = doel || document.getElementById("reportPreview") || document.body;
-    plek.insertBefore(achter, plek.firstChild);
+    kaart.appendChild(kruis);
+    document.body.appendChild(achter);
+    try { document.body.classList.add("modal-open"); } catch (_) {}
+    document.addEventListener("keydown", opEscape);
     openKaart = achter;
-    setTimeout(function () { try { achter.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (_) {} }, 30);
+    setTimeout(function () {
+      plaatsInBeeld(kaart);
+      var eerste = kaart.querySelector("input[name=email]") || kaart.querySelector("button.ovBetaalKnop");
+      try { if (eerste) eerste.focus({ preventScroll: true }); } catch (_) {}
+    }, 30);
     return kaart;
   }
 
   function alAangevraagdKaart(doel, email) {
-    var kaart = kaartBasis(doel);
+    var kaart = kaartBasis();
     var knop = el("button", { type: "button", "class": "ovBetaalKnop", style: "margin-top:12px;padding:10px 16px;border:0;border-radius:10px;font-weight:600;font-size:15px;font-family:inherit;cursor:pointer;" }, ["Sluiten"]);
     knop.addEventListener("click", sluit);
-    kaart.appendChild(el("h2", { id: "ovRapportBetaalTitel", style: "margin:0 0 6px;font-size:20px;" }, ["Volledig rapport al aangevraagd"]));
+    kaart.appendChild(el("h2", { id: "ovRapportBetaalTitel", style: "margin:0 36px 6px 0;font-size:20px;" }, ["Volledig rapport al aangevraagd"]));
     kaart.appendChild(el("p", { style: "margin:0;color:#334155;" }, ["U heeft het volledige rapport voor deze woning al aangevraagd en betaald. Het wordt naar " + email + " gestuurd; dat duurt enkele minuten. Kijk ook even in uw map met ongewenste e-mail."]));
     kaart.appendChild(knop);
   }
@@ -159,7 +230,7 @@
     var merk = (t.contactToestemming && t.contactToestemming.partner) || (t.brand && t.brand.name) || "wij";
     var kleur = (t.brand && t.brand.accentColor) || "#16a34a";
     knopStijl(kleur);
-    var kaart = kaartBasis(opties.doel);
+    var kaart = kaartBasis();
 
     var veld = function (naam, label, type, auto) {
       var inp = el("input", { name: naam, type: type || "text", autocomplete: auto || "on",
@@ -196,7 +267,7 @@
       el("li", { text: "de subsidies per maatregel en hoe u ze aanvraagt" }),
     ]);
     var form = el("form", { novalidate: "novalidate" }, [
-      el("h2", { id: "ovRapportBetaalTitel", style: "margin:0 0 6px;font-size:20px;" }, ["Volledig rapport aanvragen"]),
+      el("h2", { id: "ovRapportBetaalTitel", style: "margin:0 36px 6px 0;font-size:20px;" }, ["Volledig rapport aanvragen"]),
       el("p", { style: "margin:0 0 8px;color:#334155;" }, ["In het volledige rapport vindt u alle detailinformatie over het advies en de maatregelen. Het rapport (circa 20 pagina's, per e-mail) toont onder andere:"]),
       lijst,
       el("div", { style: "display:flex;justify-content:space-between;align-items:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin:0 0 14px;" }, [

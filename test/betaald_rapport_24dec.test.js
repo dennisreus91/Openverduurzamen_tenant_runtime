@@ -202,3 +202,15 @@ test("rapportbetaling.js: ingebed betaalvenster gesloten zonder betaling geeft e
   assert.match(js, /venster && venster\.closed && !gesloten/);
   assert.match(js, /Het betaalvenster is gesloten/);
 });
+
+test("rapportbetaling.js: het aanvraagvenster is een popup zoals het contactvenster", () => {
+  const js = fs.readFileSync(new URL("../assets/rapportbetaling.js", import.meta.url), "utf8");
+  assert.match(js, /"class": "contactModal is-open ovRapportBetaal", role: "dialog", "aria-modal": "true"/);
+  assert.match(js, /contactModal__backdrop/);
+  assert.match(js, /contactModal__dialog/);
+  assert.match(js, /contactModal__close/);
+  assert.match(js, /document\.body\.appendChild\(achter\)/);
+  assert.match(js, /ov-zicht-vraag/);
+  assert.match(js, /e\.key === "Escape"/);
+  assert.doesNotMatch(js, /plek\.insertBefore\(achter/);
+});
