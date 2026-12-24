@@ -374,7 +374,7 @@ test("betalen kan met alleen een e-mailadres; lead daarna zonder naam of telefoo
   const res = await s.post(s.variant, "/api/mid/betaling", { ...AANVRAAG, klant: { email: "alleen@example.nl" }, contact_gewenst: true });
   assert.equal(res.status, 200);
   const index = fs.readFileSync(new URL("../index.js", import.meta.url), "utf8");
-  assert.match(index, /const telefoonVerplicht = !betaaldAdvies && /);
+  assert.match(index, /const telefoonVerplicht = !betaald && /);
   const poort = fs.readFileSync(new URL("../assets/betaalpoort.js", import.meta.url), "utf8");
   assert.match(poort, /veld\("naam", "Naam \(optioneel\)"/);
   assert.doesNotMatch(poort, /Achternaam/);
