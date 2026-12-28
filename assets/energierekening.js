@@ -57,20 +57,23 @@
 (function () {
   "use strict";
 
-  // Alfabetisch, met de diepe link waar hij bestaat en anders de homepage.
-  // Geen uitputtende lijst: de grootste tien dekken de meeste huishoudens, en
-  // de regel eronder zegt wat je zoekt als je leverancier er niet bij staat.
+  // Alfabetisch, met het vaste adres dat naar de inlogpagina van de
+  // leverancier leidt. Niet de inlogpagina zelf: die adressen dragen
+  // sessiewaarden (state, nonce, code_challenge, sessionDataKey) die verlopen
+  // en bij een andere bezoeker een foutmelding geven. Elk adres hieronder is op
+  // 28-12-2026 in een browser gevolgd tot het inlogscherm (Dennis, met de lijst
+  // van inlogpagina's). NLE en Zonneplan zijn er op zijn verzoek af.
+  // Geen uitputtende lijst: de regel eronder zegt wat je zoekt als je
+  // leverancier er niet bij staat.
   var LEVERANCIERS = [
-    { naam: "Budget Energie", url: "https://www.budgetenergie.nl/mijn-budget-energie" },
+    { naam: "Budget Energie", url: "https://accounts.budgetthuis.nl/inloglink-aanvragen" },
     { naam: "Eneco", url: "https://www.eneco.nl/mijn-eneco/" },
-    { naam: "Engie", url: "https://www.engie.nl/mijn-engie" },
+    { naam: "Engie", url: "https://www.engie.nl/mijnengie" },
     { naam: "Essent", url: "https://www.essent.nl/mijnessent" },
-    { naam: "Greenchoice", url: "https://www.greenchoice.nl/mijn-greenchoice/" },
-    { naam: "NLE", url: "https://www.nle.nl/mijn-nle" },
-    { naam: "Oxxio", url: "https://www.oxxio.nl/mijn-oxxio" },
-    { naam: "Vandebron", url: "https://vandebron.nl/account" },
+    { naam: "Greenchoice", url: "https://mijn.greenchoice.nl/" },
+    { naam: "Oxxio", url: "https://www.oxxio.nl/mijn-oxxio/" },
+    { naam: "Vandebron", url: "https://mijn.vandebron.nl/" },
     { naam: "Vattenfall", url: "https://www.vattenfall.nl/mijn-vattenfall/" },
-    { naam: "Zonneplan", url: "https://www.zonneplan.nl/inloggen" },
   ];
 
   function esc(s) {
