@@ -93,6 +93,20 @@ test("elke leverancier heeft een link, en die gaat naar een nieuw tabblad met no
   }
 });
 
+test("leverancierslinks zijn vaste adressen zonder sessiewaarden, NLE en Zonneplan staan er niet meer bij", () => {
+  // Een inlogadres uit de adresbalk draagt state, nonce of code_challenge van
+  // één sessie; bij een andere bezoeker geeft dat na het inloggen een fout.
+  const api = laad();
+  const namen = api.LEVERANCIERS.map((l) => l.naam);
+  assert.ok(!namen.includes("NLE"), "NLE staat er nog in");
+  assert.ok(!namen.includes("Zonneplan"), "Zonneplan staat er nog in");
+  for (const l of api.LEVERANCIERS) {
+    assert.doesNotMatch(l.url, /[?&](state|nonce|code_challenge|sessionDataKey|request_uri)=/i, `${l.naam}: sessiewaarde in de link`);
+  }
+  const budget = api.LEVERANCIERS.find((l) => l.naam === "Budget Energie");
+  assert.equal(budget.url, "https://accounts.budgetthuis.nl/inloglink-aanvragen");
+});
+
 test("het blok zegt WAT de bewoner zoekt, want een diepe link landt op het inlogscherm", () => {
   // Zonder die regel is de link een belofte die hij niet nakomt: niet
   // ingelogd kom je op het dashboard uit en niet op de verbruikspagina.
