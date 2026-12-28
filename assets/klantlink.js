@@ -4,8 +4,8 @@
  * Twee standen, die /api/tenant per bezoeker meegeeft (`klantlink.modus`):
  *
  * ADVISEUR (ingelogd): een knop "Deel met klant" in de adviseursbalk en bij het rapport. Het
- *   venster vraagt eerst het kanaal: WhatsApp (naam + telefoonnummer) of e-mail (naam +
- *   e-mailadres). WhatsApp opent met het bericht en de link klaar; e-mail verstuurt de tool zelf.
+ *   venster vraagt eerst het kanaal: WhatsApp (naam + telefoonnummer), e-mail (naam +
+ *   e-mailadres) of de link zelf kopiëren (naam optioneel; Dennis 28-12). WhatsApp opent met het bericht en de link klaar; e-mail verstuurt de tool zelf.
  *   "Link kopieren" staat er altijd bij. Is er al een woning ingevuld, dan gaat die mee: de klant
  *   ziet dan alleen die woning.
  *
@@ -38,7 +38,7 @@
     ".ovDeelVenster__kaart{background:#fff;color:#0f172a;border-radius:14px;max-width:460px;width:100%;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.25);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-height:92vh;overflow:auto;}",
     ".ovDeelVenster h2{margin:0 0 6px;font-size:19px;}",
     ".ovDeelVenster p{margin:0 0 12px;color:#475569;}",
-    ".ovDeelVenster__kanalen{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 14px;}",
+    ".ovDeelVenster__kanalen{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:10px 0 14px;}",
     // De kanaalknoppen dragen de knopklassen van de tenant (Dennis 28-12): e-mail als "Rapport mailen"
     // (btn, groen), WhatsApp als "Offertes aanvragen" (btn secondary), elk met de eigen hover. Hier
     // dus geen eigen kleuren meer; alleen de breedte en een ring om het gekozen kanaal.
@@ -243,8 +243,12 @@
     var kanalen = element("div", { class: "ovDeelVenster__kanalen" });
     var knopWa = element("button", { type: "button", class: "btn secondary ovDeelVenster__kanaal", "data-kanaal": "whatsapp", "aria-pressed": "false" }, "WhatsApp");
     var knopMail = element("button", { type: "button", class: "btn ovDeelVenster__kanaal", "data-kanaal": "email", "aria-pressed": "false" }, "E-mail");
+    // DE LINK ZELF DELEN (Dennis 28-12): wie niet via WhatsApp of e-mail deelt, kopieert de link en
+    // plakt hem waar hij wil. De server kent kanaal "link" al: geen naam, telefoon of e-mail verplicht.
+    var knopLink = element("button", { type: "button", class: "btn secondary ovDeelVenster__kanaal", "data-kanaal": "link", "aria-pressed": "false" }, "Link kopi\u00ebren");
     kanalen.appendChild(knopWa);
     kanalen.appendChild(knopMail);
+    kanalen.appendChild(knopLink);
     kaart.appendChild(element("label", {}, "Hoe wilt u delen?"));
     kaart.appendChild(kanalen);
 
@@ -290,16 +294,21 @@
       kanaal = k;
       knopWa.setAttribute("aria-pressed", k === "whatsapp" ? "true" : "false");
       knopMail.setAttribute("aria-pressed", k === "email" ? "true" : "false");
+      knopLink.setAttribute("aria-pressed", k === "link" ? "true" : "false");
+      lNaam.textContent = k === "link" ? "Naam klant (optioneel)" : "Naam klant";
       velden.hidden = false;
       lTel.style.display = iTel.style.display = k === "whatsapp" ? "" : "none";
       lMail.style.display = iMail.style.display = k === "email" ? "" : "none";
-      verstuur.textContent = k === "whatsapp" ? "Open WhatsApp" : "E-mail versturen";
+      verstuur.textContent = k === "whatsapp" ? "Open WhatsApp" : k === "link" ? "Link kopi\u00ebren" : "E-mail versturen";
+      // Bij "Link kopiëren" doet de hoofdknop het kopiëren; de losse kopieerknop zou dubbel zijn.
+      kopieer.style.display = k === "link" ? "none" : "";
       melding.textContent = "";
       melding.className = "";
       iNaam.focus();
     }
     knopWa.addEventListener("click", function () { kies("whatsapp"); });
     knopMail.addEventListener("click", function () { kies("email"); });
+    knopLink.addEventListener("click", function () { kies("link"); });
     function dicht() { venster.remove(); }
     sluit.addEventListener("click", dicht);
     venster.addEventListener("click", function (e) { if (e.target === venster) dicht(); });
@@ -349,6 +358,7 @@
 
     verstuur.addEventListener("click", function () {
       if (!kanaal) return;
+      if (kanaal === "link") { kopieerLink(verstuur); return; }
       // WhatsApp: het venster nu al openen, in de klik zelf, anders houdt de pop-upblokkering het tegen.
       var wa = kanaal === "whatsapp" ? window.open("", "_blank") : null;
       verstuur.disabled = true;
@@ -370,8 +380,8 @@
       }).then(function () { verstuur.disabled = false; });
     });
 
-    kopieer.addEventListener("click", function () {
-      kopieer.disabled = true;
+    function kopieerLink(knop) {
+      knop.disabled = true;
       maakLink(kanaal || "link").then(function (j) {
         var veld = toonLink(j.url);
         var klaar = function () { ok("De link staat op het klembord. Plak hem in uw eigen bericht."); };
@@ -384,8 +394,9 @@
           veld.select();
           try { document.execCommand("copy"); klaar(); } catch (_) { ok("Kopieer de link hieronder (Ctrl+C)."); }
         }
-      }).catch(function (e) { fout(e.message); }).then(function () { kopieer.disabled = false; });
-    });
+      }).catch(function (e) { fout(e.message); }).then(function () { knop.disabled = false; });
+    }
+    kopieer.addEventListener("click", function () { kopieerLink(kopieer); });
   }
 
   function deelKnop(klasse) {

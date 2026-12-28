@@ -345,3 +345,10 @@ test("deelvenster: e-mail in de groene knopstijl, WhatsApp als 'Offertes aanvrag
   const regel = js.split("\n").find((r) => r.includes('".ovDeelVenster__kanaal{'));
   assert.ok(regel && !/background|color/.test(regel), regel);
 });
+
+test("deelvenster: derde optie 'Link kopiëren' zonder verplichte gegevens (Dennis 28-12)", () => {
+  const js = fs.readFileSync(new URL("../assets/klantlink.js", import.meta.url), "utf-8");
+  assert.match(js, /"data-kanaal": "link", "aria-pressed": "false" \}, "Link kopi\\u00ebren"\)/);
+  assert.match(js, /if \(kanaal === "link"\) \{ kopieerLink\(verstuur\); return; \}/);
+  assert.match(js, /"Naam klant \(optioneel\)"/);
+});
