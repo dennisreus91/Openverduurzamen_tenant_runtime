@@ -309,9 +309,8 @@
       '<p class="wizardSectionHelp">' +
       // Tekst Dennis 23-12-2026: de kopersregel staat hier, niet meer onder de keuze.
       "Wij rekenen met een schatting op basis van vergelijkbare woningen, of met uw eigen " +
-      "jaarverbruik. Uw eigen cijfers zijn scherper: binnen een groep vergelijkbare woningen " +
-      "verschilt het gasverbruik een factor twee tot drie. Gaat het om een woning die u wilt " +
-      "kopen? Kies dan de schatting." +
+      // 28-12-2026 (Dennis): de zin over de factor twee tot drie is weg, in alle tenants en chats.
+      "jaarverbruik. Gaat het om een woning die u wilt kopen? Kies dan de schatting." +
       "</p>" +
       '<div class="wizardGrid">' +
       keuzeveld(d.verbruik_bron, uit) +
