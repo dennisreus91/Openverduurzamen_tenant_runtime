@@ -174,7 +174,7 @@ test("de keuze staat vooraan, met de koopwoning-waarschuwing erbij", () => {
 
 test("23-12: uitleg energierekening zonder 'bij de hand', kopersregel onderaan weg", () => {
   const html = laad().blokHtml({ waarden: {} });
-  assert.match(html, /Wij rekenen met een schatting op basis van vergelijkbare woningen, of met uw eigen jaarverbruik\. Uw eigen cijfers zijn scherper: binnen een groep vergelijkbare woningen verschilt het gasverbruik een factor twee tot drie\. Gaat het om een woning die u wilt kopen\? Kies dan de schatting\./);
+  assert.match(html, /Wij rekenen met een schatting op basis van vergelijkbare woningen, of met uw eigen jaarverbruik\. Gaat het om een woning die u wilt kopen\? Kies dan de schatting\./);
   assert.doesNotMatch(html, /bij de hand hebt/);
   assert.doesNotMatch(html, /hoort bij de woning waar u nu woont/);
   assert.equal((html.match(/wilt kopen/g) || []).length, 1);
