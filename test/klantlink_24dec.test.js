@@ -331,8 +331,17 @@ test("het venster zet de volgende stap onder de bedankregel; de pagina laadt kla
   assert.match(ASSET, /openContactModal\("snel_rapport_download"\)/);
 });
 
-test("klantmodus: de downloadknop heet 'Rapport naar uw e-mail' (Dennis 24-12)", () => {
+test("klantmodus: de downloadknop heet 'Rapport mailen' (Dennis 24-12, tekst 28-12)", () => {
   const js = fs.readFileSync(new URL("../assets/klantlink.js", import.meta.url), "utf-8");
-  assert.ok(js.includes('b.textContent = "Rapport naar uw e-mail"'));
-  assert.ok(!js.includes('b.textContent = "Rapport mailen"'));
+  assert.ok(js.includes('b.textContent = "Rapport mailen"'));
+  assert.ok(!js.includes('b.textContent = "Rapport naar uw e-mail"'));
+});
+
+test("deelvenster: e-mail in de groene knopstijl, WhatsApp als 'Offertes aanvragen' (Dennis 28-12)", () => {
+  const js = fs.readFileSync(new URL("../assets/klantlink.js", import.meta.url), "utf-8");
+  assert.match(js, /class: "btn ovDeelVenster__kanaal", "data-kanaal": "email"/);
+  assert.match(js, /class: "btn secondary ovDeelVenster__kanaal", "data-kanaal": "whatsapp"/);
+  // Geen eigen kleuren meer die de hover van de tenant overschrijven.
+  const regel = js.split("\n").find((r) => r.includes('".ovDeelVenster__kanaal{'));
+  assert.ok(regel && !/background|color/.test(regel), regel);
 });

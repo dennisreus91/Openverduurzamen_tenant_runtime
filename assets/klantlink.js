@@ -11,7 +11,7 @@
  *
  * KLANT (via de link, zonder inlog): een vaste balk bovenaan met de naam van de adviseur, het
  *   adres vast (de woninggegevens zelf blijven aan te passen), geen uploads en geen "Ander
- *   adres". De downloadknop wordt "Rapport naar uw e-mail"; bij elke aanvraag staat de verklaring dat
+ *   adres". De downloadknop wordt "Rapport mailen" (eerst "Rapport naar uw e-mail", Dennis 28-12); bij elke aanvraag staat de verklaring dat
  *   het rapport naar de adviseur en de opvolgpartij gaat (die zet de runtime in het venster).
  *   Bij het versturen gaan de scenario's als tekst mee voor het financieringsblok van de adviseur.
  *
@@ -39,8 +39,11 @@
     ".ovDeelVenster h2{margin:0 0 6px;font-size:19px;}",
     ".ovDeelVenster p{margin:0 0 12px;color:#475569;}",
     ".ovDeelVenster__kanalen{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 14px;}",
-    ".ovDeelVenster__kanaal{border:1.5px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:10px;padding:12px;font:600 14px system-ui,Arial,sans-serif;cursor:pointer;}",
-    ".ovDeelVenster__kanaal[aria-pressed='true']{border-color:#159a5b;background:#ecfdf3;color:#0f6a3f;}",
+    // De kanaalknoppen dragen de knopklassen van de tenant (Dennis 28-12): e-mail als "Rapport mailen"
+    // (btn, groen), WhatsApp als "Offertes aanvragen" (btn secondary), elk met de eigen hover. Hier
+    // dus geen eigen kleuren meer; alleen de breedte en een ring om het gekozen kanaal.
+    ".ovDeelVenster__kanaal{width:100%;}",
+    ".ovDeelVenster__kanaal[aria-pressed='true']{outline:3px solid var(--brand-knop,#159a5b);outline-offset:2px;}",
     ".ovDeelVenster label{display:block;font-weight:600;margin:10px 0 4px;}",
     ".ovDeelVenster input[type=text],.ovDeelVenster input[type=email],.ovDeelVenster input[type=tel]{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font:14px system-ui,Arial,sans-serif;}",
     ".ovDeelVenster__woning{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:9px 11px;margin:12px 0 4px;font-size:13px;}",
@@ -159,7 +162,7 @@
       if (r) { e.preventDefault(); e.stopImmediatePropagation(); }
     }, true);
 
-    // De download wordt "Rapport naar uw e-mail" (Dennis 24-12, zoals DER zelf): het venster vraagt naam en e-mail en stuurt het rapport.
+    // De download wordt "Rapport mailen" (Dennis 24-12, tekst 28-12, zoals DER zelf): het venster vraagt naam en e-mail en stuurt het rapport.
     document.addEventListener("click", function (e) {
       var d = e.target && e.target.closest && e.target.closest("[data-action='rapport-downloaden']");
       if (!d) return;
@@ -172,7 +175,7 @@
     var voorbeeld = $("#reportPreview");
     function knopTeksten() {
       $$("[data-action='rapport-downloaden']", voorbeeld).forEach(function (b) {
-        if (tekst(b) !== "Rapport naar uw e-mail") b.textContent = "Rapport naar uw e-mail";
+        if (tekst(b) !== "Rapport mailen") b.textContent = "Rapport mailen";
       });
       $$("[data-contact-source='mid_report_full_cta']", voorbeeld).forEach(function (b) {
         var sp = b.querySelector("span") || b;
@@ -238,8 +241,8 @@
     kaart.appendChild(element("p", {}, "Uw klant krijgt een persoonlijke link en kan het advies zonder inloggen bekijken, alleen voor de eigen woning. Aanvragen ontvangt u in kopie."));
 
     var kanalen = element("div", { class: "ovDeelVenster__kanalen" });
-    var knopWa = element("button", { type: "button", class: "ovDeelVenster__kanaal", "data-kanaal": "whatsapp", "aria-pressed": "false" }, "WhatsApp");
-    var knopMail = element("button", { type: "button", class: "ovDeelVenster__kanaal", "data-kanaal": "email", "aria-pressed": "false" }, "E-mail");
+    var knopWa = element("button", { type: "button", class: "btn secondary ovDeelVenster__kanaal", "data-kanaal": "whatsapp", "aria-pressed": "false" }, "WhatsApp");
+    var knopMail = element("button", { type: "button", class: "btn ovDeelVenster__kanaal", "data-kanaal": "email", "aria-pressed": "false" }, "E-mail");
     kanalen.appendChild(knopWa);
     kanalen.appendChild(knopMail);
     kaart.appendChild(element("label", {}, "Hoe wilt u delen?"));
