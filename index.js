@@ -48,6 +48,7 @@ import { legPostcodeVast, leesPostcodes, postcodeOverzicht, alsCsv, normaliseerP
 import { telGebeurtenis, leesTelling, maandOverzicht, maandOverzichtCsv, maakDoneWaarnemer } from "./lib/maandtelling.js";
 import { rapportVragenAan, rapportVragen, rapportVragenBronnen, opvolging, contactToestemming, toestemmingStand, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen, gesprekInDienstAan } from "./lib/rapport_wensen.js";
 import { uniformeLeadTitel } from "./lib/lead_titel.js";
+import { labelaarRapportInstelling, labelaarRapportPubliek, leesLabelaarAanvraag, bouwLabelaarKlantMail, bouwLabelaarDeelMail, verstuurLabelaarMail } from "./lib/labelaar_rapport.js";
 import {
   getCurrentMonthUsage,
   incrementInternalQuota,
@@ -2734,6 +2735,9 @@ export function createTenantApp(config) {
     // Het snelle rapport per e-mail in plaats van als download, ook op de website (Dennis,
     // 22 december 2026: "zo kunnen we meer leads genereren"). Op de zuil geldt het altijd.
     rapportMailen: config.features?.rapportMailen === true,
+    // Het rapport mailen door een energielabelaar (lib/labelaar_rapport.js, Dennis 29-12-2026):
+    // false, of de naam van de partij waarmee de labelaar het namens de klant mag delen.
+    labelaarRapport: labelaarRapportPubliek(config),
     // Mag het formulier de vraag naar financiering via de hypotheek (EBB/EBV) stellen? Dezelfde
     // beslissing als report.bestedingsruimte in buildBrandPayload(), per ingelogde gebruiker
     // (kaart qAw3jcp4): de pagina kan de HttpOnly-sessiecookie niet zelf lezen.
@@ -4362,6 +4366,65 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
     } catch (e) {
       // eslint-disable-next-line no-console
       console.error("[lead] verzenden mislukt:", e?.message || e);
+      return res.status(500).json({ ok: false, error: "Versturen mislukt. Probeer het later opnieuw." });
+    }
+  });
+
+  // ── Het rapport mailen door een energielabelaar (lib/labelaar_rapport.js, Dennis 29-12-2026) ──
+  //
+  // Een eigen route en niet een stand van /api/lead: daar is de bezoeker de klant zelf, met
+  // toestemmingsvragen, wensen en een leadmail naar LEAD_EMAIL. Hier is de bezoeker de labelaar
+  // en zijn er twee vaste ontvangers (klant en labelaar) plus, alleen met het vinkje, de
+  // opvolgpartij. Dezelfde rem per afzender als bij /api/lead: de route mailt naar een adres
+  // dat de bezoeker zelf intypt.
+  app.post("/api/labelaar/rapport", async (req, res) => {
+    const instelling = labelaarRapportInstelling(config);
+    if (!instelling) return res.status(404).json({ ok: false, error: "Niet beschikbaar." });
+    try {
+      const body = req.body || {};
+      if (typeof body.website === "string" && body.website.trim() !== "") return res.json({ ok: true });
+      const { fouten, waarden } = leesLabelaarAanvraag(body);
+      if (fouten.length) return res.status(400).json({ ok: false, error: fouten.join(" ") });
+      const ctxIn = body.context && typeof body.context === "object" ? body.context : {};
+      const rawHtml = typeof ctxIn.reportHtml === "string" ? ctxIn.reportHtml : "";
+      if (!rawHtml || rawHtml.length >= 1_500_000) {
+        return res.status(400).json({ ok: false, error: "Er staat geen rapport klaar om te versturen." });
+      }
+      if (!leadCheckRate(getClientIp(req))) {
+        return res.status(429).json({ ok: false, error: "Te veel aanvragen. Probeer het later opnieuw." });
+      }
+      const adres = formatAddress(ctxIn.address) || "";
+      const los = losRapportHtml({ adres, rapportHtml: rawHtml, tenantNaam: config?.brand?.name });
+      let pdf;
+      try {
+        pdf = await htmlToPdfBuffer(los);
+      } catch (e) {
+        // Geen html als terugval zoals bij de leadmail: de klant moet een bestand krijgen dat hij
+        // kan openen en bewaren. Liever een foutmelding, dan probeert de labelaar het opnieuw.
+        console.warn("[labelaar] pdf mislukt:", e?.message || e);
+        return res.status(502).json({ ok: false, error: "Het rapport kon niet als pdf worden gemaakt. Probeer het opnieuw." });
+      }
+      const filename = `verduurzamingsadvies_${(adres || "woning").replace(/[^a-z0-9]+/gi, "_").slice(0, 60)}.pdf`;
+      await verstuurLabelaarMail(bouwLabelaarKlantMail({ config, ...waarden, adres, pdfBuffer: pdf, filename }));
+      let gedeeld = false;
+      if (waarden.delen && instelling.delenMet.email.length) {
+        try {
+          await verstuurLabelaarMail(bouwLabelaarDeelMail({ config, instelling, ...waarden, adres, pdfBuffer: pdf, filename }));
+          gedeeld = true;
+        } catch (e) {
+          // De klant heeft zijn rapport; het delen mislukte. In de log, niet als fout aan de labelaar.
+          console.warn("[labelaar] delen met de opvolgpartij mislukt:", e?.message || e);
+        }
+      } else if (waarden.delen) {
+        console.warn("[labelaar] vinkje gezet, maar er is geen adres voor de opvolgpartij ingesteld");
+      }
+      postcodeVastleggen(ctxIn.address?.postalcode, "rapport_gedownload");
+      telGebeurtenis({ gebeurtenis: "snel_download", tenant: config.id, kanaal: "website" });
+      if (gedeeld) telGebeurtenis({ gebeurtenis: "warme_lead", tenant: config.id, bron: "labelaar_rapport", kanaal: "website" });
+      console.log(`[labelaar] rapport verstuurd (gedeeld=${gedeeld})`);
+      return res.json({ ok: true, gedeeld });
+    } catch (e) {
+      console.error("[labelaar] versturen mislukt:", e?.message || e);
       return res.status(500).json({ ok: false, error: "Versturen mislukt. Probeer het later opnieuw." });
     }
   });
