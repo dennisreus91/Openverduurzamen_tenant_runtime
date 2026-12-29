@@ -2085,7 +2085,8 @@ export function createTenantApp(config) {
   //   - /api/full/handoff…, /api/mid/full-report-handoff, /api/full/prefill/…
   //                        overdracht van een partner, met een eigen sleutel
   //                        of een token in het pad
-  //   - /api/epa/, /api/label-pdf/, /api/admin/  eigen sleutel
+  //   - /api/epa/overdracht…, /api/admin/  eigen sleutel (de uploads niet: die
+  //                        horen achter de login)
   //
   // LET OP: met de poort aan kan een bezoeker die via een partneroverdracht
   // binnenkomt de bestelpagina niet laden -- die staat achter de login. Voor
@@ -2115,8 +2116,14 @@ export function createTenantApp(config) {
     "/api/full/prefill/",
     "/api/mid/full-report-handoff",
     "/api/mid/full-handoff-config",
-    "/api/epa/",
-    "/api/label-pdf/",
+    // Alleen de overdracht uit de partnersoftware, die een eigen sleutel heeft
+    // (vereisOverdrachtSleutel). Hier stonden tot 29 december 2026 heel /api/epa/
+    // en /api/label-pdf/ open, en daarmee ook de uploads /api/epa/ingest en
+    // /api/label-pdf/ingest: die hebben geen sleutel en kosten een aanroep van de
+    // report-api. Met de poort dicht kon een bezoeker zonder login dus nog steeds
+    // een .epa of label laten verwerken -- gezien bij Softbee, toen Dennis de tool
+    // "alleen nog met een inlog" wilde.
+    "/api/epa/overdracht",
     "/api/admin/",
   ];
 
