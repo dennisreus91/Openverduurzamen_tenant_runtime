@@ -1000,7 +1000,7 @@
     }
 
     /** De scenariolijst opnieuw vullen: het rapport kan sinds de vorige keer veranderd zijn. */
-    function vulScenarios() {
+    function vulScenarios(source) {
       const select = vragenBlok?.querySelector("[name='wensScenario']");
       if (!select) return;
       const vorige = select.value;
@@ -1010,7 +1010,14 @@
       leeg.value = "";
       leeg.textContent = "Maak een keuze";
       select.appendChild(leeg);
-      opties.concat([tenantData.rapportVragen.geenVoorkeur || "Geen voorkeur"]).forEach(function (t) {
+      // BIJ "RAPPORT MAILEN" OOK ALLE SCENARIO'S (Dennis, 29 december 2026). Het gemailde
+      // rapport bevat ze alle drie, dus de bezoeker kiest een scenario of ze allemaal. "Alle
+      // scenario's" neemt daar de plaats in van "Geen voorkeur": twee keuzes die op hetzelfde
+      // neerkomen maken de lijst alleen onduidelijker. Bij de andere knoppen blijft het zoals het was.
+      const slot = source === "snel_rapport_download"
+        ? (tenantData.rapportVragen.alleScenarios || "Alle scenario's")
+        : (tenantData.rapportVragen.geenVoorkeur || "Geen voorkeur");
+      opties.concat([slot]).forEach(function (t) {
         const o = document.createElement("option");
         o.value = t;
         o.textContent = t;
@@ -1039,7 +1046,7 @@
         $$(vragenBlok, "[data-vraag]").forEach(function (el) {
           el.style.display = welke.indexOf(el.getAttribute("data-vraag")) >= 0 ? "" : "none";
         });
-        vulScenarios();
+        vulScenarios(source);
         if (welke.indexOf("offerteKeuze") >= 0) vulOfferteKeuze();
       }
       if (vragenBlok) vragenBlok.style.display = aan ? "flex" : "none";
