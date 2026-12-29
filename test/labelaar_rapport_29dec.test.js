@@ -157,3 +157,20 @@ test("de slotzin noemt in de pdf de WoonWijzerWinkel als expert, niet de tenant"
   assert.match(pdf, /met een expert van de WoonWijzerWinkel; samen bepaalt u/);
   assert.doesNotMatch(pdf, /expert van Softbee/);
 });
+
+// Dennis 29-12 15:37: de klantmail van een adres waar de klant op kan antwoorden.
+test("met een afzender gaat de klantmail van dat adres en kan de klant erop reageren", () => {
+  const config = { brand: { name: "OpenVerduurzamen" }, features: { labelaarRapport: { delenMet: { email: ["a@b.nl"] }, vervolg: { partij: "de WoonWijzerWinkel", telefoon: "010", email: "info@woonwijzerwinkel.nl" }, afzender: { email: "info@openverduurzamen.nl", naam: "OpenVerduurzamen" } } } };
+  const inst = L.labelaarRapportInstelling(config, {});
+  assert.deepEqual(inst.afzender, { email: "info@openverduurzamen.nl", van: "OpenVerduurzamen <info@openverduurzamen.nl>" });
+  const m = L.bouwLabelaarKlantMail({ config, bedrijfsnaam: "Bureau", labelaarEmail: "l@x.nl", klantEmail: "k@x.nl", adres: "", pdfBuffer: Buffer.from("x"), filename: "a.pdf", vervolg: inst.vervolg, afzender: inst.afzender });
+  assert.equal(m.from, "OpenVerduurzamen <info@openverduurzamen.nl>");
+  assert.equal(m.replyTo, "info@openverduurzamen.nl");
+  assert.deepEqual(m.cc, ["l@x.nl"]);
+  assert.match(m.html, /U kunt hiervoor ook gewoon op deze e-mail reageren/);
+  assert.match(m.html, /mailto:l@x\.nl/);
+  // Zonder afzender: zoals het was, antwoord naar de labelaar.
+  const oud = L.bouwLabelaarKlantMail({ config, bedrijfsnaam: "Bureau", labelaarEmail: "l@x.nl", klantEmail: "k@x.nl", adres: "", pdfBuffer: Buffer.from("x"), filename: "a.pdf", vervolg: inst.vervolg });
+  assert.equal(oud.replyTo, "l@x.nl");
+  assert.doesNotMatch(oud.html, /op deze e-mail reageren/);
+});

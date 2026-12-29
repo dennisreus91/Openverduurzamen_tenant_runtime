@@ -5148,7 +5148,7 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
         return res.status(502).json({ ok: false, error: "Het rapport kon niet als pdf worden gemaakt. Probeer het opnieuw." });
       }
       const filename = `verduurzamingsadvies_${(adres || "woning").replace(/[^a-z0-9]+/gi, "_").slice(0, 60)}.pdf`;
-      await verstuurLabelaarMail(bouwLabelaarKlantMail({ config, ...waarden, adres, pdfBuffer: pdf, filename, vervolg: instelling.vervolg }));
+      await verstuurLabelaarMail(bouwLabelaarKlantMail({ config, ...waarden, adres, pdfBuffer: pdf, filename, vervolg: instelling.vervolg, afzender: instelling.afzender }));
       let gedeeld = false;
       if (waarden.delen && instelling.delenMet.email.length) {
         try {
