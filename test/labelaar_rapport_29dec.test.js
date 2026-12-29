@@ -117,3 +117,60 @@ test("route: de honeypot krijgt ok zonder dat er iets gebeurt", async (t) => {
   const r = await s.post({ website: "spam" });
   assert.equal(r.status, 200);
 });
+
+test("vervolgblok: knop en contactgegevens van de WoonWijzerWinkel, drie kolommen, geen bestelvoet", () => {
+  const cfg = { ...CONFIG, features: { labelaarRapport: { delenMet: WWW, vervolg: { partij: "de WoonWijzerWinkel", telefoon: "(010) 747 01 47", email: "info@woonwijzerwinkel.nl", url: "https://www.woonwijzerwinkel.nl/contact", adres: "Straat 8, 1234 AB Plaats" } } } };
+  const inst = L.labelaarRapportInstelling(cfg, {});
+  const blok = L.vervolgBlokHtml(inst.vervolg);
+  assert.match(blok, /Uw volgende stap: de WoonWijzerWinkel/);
+  // De knop opent het e-mailprogramma met het adres van de WoonWijzerWinkel (Dennis, 29-12 15:14).
+  assert.match(blok, /href="mailto:info@woonwijzerwinkel\.nl\?subject=[^"]+"[^>]*>Neem contact op met de WoonWijzerWinkel<\/a>/);
+  assert.match(blok, /href="tel:0107470147"/);
+  // Alleen knop, telefoon en e-mail: geen website en geen adres.
+  assert.doesNotMatch(blok, /woonwijzerwinkel\.nl\/contact/);
+  assert.doesNotMatch(blok, /Straat 8/);
+  // Zonder vinkje geen zin over delen; met vinkje wel, en dat de klant zelf contact kan opnemen.
+  assert.doesNotMatch(blok, /met uw toestemming gedeeld/);
+  const met = L.vervolgBlokHtml(inst.vervolg, { gedeeld: true });
+  assert.match(met, /met uw toestemming gedeeld met de WoonWijzerWinkel\. De WoonWijzerWinkel kan daarom contact met u opnemen/);
+  assert.match(met, /ook zelf direct contact opnemen/);
+  const pdf = L.labelaarPdfHtml({ adres: "A", rapportHtml: '<div class="mid-report"><div class="mid-kaarten"></div></div>', vervolg: inst.vervolg });
+  assert.match(pdf, /DM\+Sans/, "het lettertype van het scherm");
+  assert.match(pdf, /font-family:Inter/, "Inter, zoals de tool (29-12)");
+  assert.match(pdf, /\.mid-kaarten\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)!important\}/, "drie kolommen");
+  assert.match(pdf, /\.mid-kaarten\{break-after:page/, "scenario's op pagina 1");
+  assert.match(pdf, /#pdfRapport \.mid-footer,#pdfRapport \.mid-footer \+ div,/, "geen bestelvoet");
+  assert.ok(pdf.indexOf("mid-kaarten") < pdf.lastIndexOf("Uw volgende stap"), "vervolgblok onder het rapport");
+  const mail = L.bouwLabelaarKlantMail({ config: cfg, bedrijfsnaam: "L", labelaarEmail: "l@l.nl", klantEmail: "k@k.nl", adres: "", pdfBuffer: Buffer.from("x"), filename: "r.pdf", vervolg: inst.vervolg });
+  assert.match(mail.html, /Aan de slag met de vervolgstappen\?/);
+});
+
+test("vervolgblok: geen http-link en niets zonder instelling", () => {
+  assert.equal(L.vervolgBlokHtml(null), "");
+  const inst = L.labelaarRapportInstelling({ features: { labelaarRapport: { vervolg: { partij: "X", url: "javascript:alert(1)" } } } }, {});
+  assert.equal(inst.vervolg, null, "zonder geldig contact geen blok");
+});
+
+test("de slotzin noemt in de pdf de WoonWijzerWinkel als expert, niet de tenant", () => {
+  const html = '<div class="mid-report"><div class="mid-afsluiting" style="x"><strong>Dit advies is een inschatting.</strong> Bespreek het daarom vrijblijvend met een expert van Softbee; samen bepaalt u ...</div></div>';
+  const pdf = L.labelaarPdfHtml({ adres: "", rapportHtml: html, vervolg: { partij: "de WoonWijzerWinkel", telefoon: "1" } });
+  assert.match(pdf, /met een expert van de WoonWijzerWinkel; samen bepaalt u/);
+  assert.doesNotMatch(pdf, /expert van Softbee/);
+});
+
+// Dennis 29-12 15:37: de klantmail van een adres waar de klant op kan antwoorden.
+test("met een afzender gaat de klantmail van dat adres en kan de klant erop reageren", () => {
+  const config = { brand: { name: "OpenVerduurzamen" }, features: { labelaarRapport: { delenMet: { email: ["a@b.nl"] }, vervolg: { partij: "de WoonWijzerWinkel", telefoon: "010", email: "info@woonwijzerwinkel.nl" }, afzender: { email: "info@openverduurzamen.nl", naam: "OpenVerduurzamen" } } } };
+  const inst = L.labelaarRapportInstelling(config, {});
+  assert.deepEqual(inst.afzender, { email: "info@openverduurzamen.nl", van: "OpenVerduurzamen <info@openverduurzamen.nl>" });
+  const m = L.bouwLabelaarKlantMail({ config, bedrijfsnaam: "Bureau", labelaarEmail: "l@x.nl", klantEmail: "k@x.nl", adres: "", pdfBuffer: Buffer.from("x"), filename: "a.pdf", vervolg: inst.vervolg, afzender: inst.afzender });
+  assert.equal(m.from, "OpenVerduurzamen <info@openverduurzamen.nl>");
+  assert.equal(m.replyTo, "info@openverduurzamen.nl");
+  assert.deepEqual(m.cc, ["l@x.nl"]);
+  assert.match(m.html, /U kunt hiervoor ook gewoon op deze e-mail reageren/);
+  assert.match(m.html, /mailto:l@x\.nl/);
+  // Zonder afzender: zoals het was, antwoord naar de labelaar.
+  const oud = L.bouwLabelaarKlantMail({ config, bedrijfsnaam: "Bureau", labelaarEmail: "l@x.nl", klantEmail: "k@x.nl", adres: "", pdfBuffer: Buffer.from("x"), filename: "a.pdf", vervolg: inst.vervolg });
+  assert.equal(oud.replyTo, "l@x.nl");
+  assert.doesNotMatch(oud.html, /op deze e-mail reageren/);
+});

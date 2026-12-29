@@ -49,7 +49,7 @@ import { legPostcodeVast, leesPostcodes, postcodeOverzicht, alsCsv, normaliseerP
 import { telGebeurtenis, leesTelling, maandOverzicht, maandOverzichtCsv, maakDoneWaarnemer } from "./lib/maandtelling.js";
 import { rapportVragenAan, rapportVragen, rapportVragenBronnen, opvolging, contactToestemming, toestemmingStand, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen, gesprekInDienstAan } from "./lib/rapport_wensen.js";
 import { uniformeLeadTitel } from "./lib/lead_titel.js";
-import { labelaarRapportInstelling, labelaarRapportPubliek, leesLabelaarAanvraag, bouwLabelaarKlantMail, bouwLabelaarDeelMail, verstuurLabelaarMail } from "./lib/labelaar_rapport.js";
+import { labelaarRapportInstelling, labelaarRapportPubliek, leesLabelaarAanvraag, bouwLabelaarKlantMail, bouwLabelaarDeelMail, verstuurLabelaarMail, labelaarPdfHtml } from "./lib/labelaar_rapport.js";
 import {
   getCurrentMonthUsage,
   incrementInternalQuota,
@@ -5136,7 +5136,8 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
         return res.status(429).json({ ok: false, error: "Te veel aanvragen. Probeer het later opnieuw." });
       }
       const adres = formatAddress(ctxIn.address) || "";
-      const los = losRapportHtml({ adres, rapportHtml: rawHtml, tenantNaam: config?.brand?.name });
+      // Onderaan het rapport voor de klant de vervolgstap met de WoonWijzerWinkel (29-12-2026).
+      const los = labelaarPdfHtml({ adres, rapportHtml: rawHtml, vervolg: instelling.vervolg, gedeeld: waarden.delen && instelling.delenMet.email.length > 0 });
       let pdf;
       try {
         pdf = await htmlToPdfBuffer(los);
@@ -5147,7 +5148,7 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
         return res.status(502).json({ ok: false, error: "Het rapport kon niet als pdf worden gemaakt. Probeer het opnieuw." });
       }
       const filename = `verduurzamingsadvies_${(adres || "woning").replace(/[^a-z0-9]+/gi, "_").slice(0, 60)}.pdf`;
-      await verstuurLabelaarMail(bouwLabelaarKlantMail({ config, ...waarden, adres, pdfBuffer: pdf, filename }));
+      await verstuurLabelaarMail(bouwLabelaarKlantMail({ config, ...waarden, adres, pdfBuffer: pdf, filename, vervolg: instelling.vervolg, afzender: instelling.afzender }));
       let gedeeld = false;
       if (waarden.delen && instelling.delenMet.email.length) {
         try {
