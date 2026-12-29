@@ -123,9 +123,17 @@ test("vervolgblok: knop en contactgegevens van de WoonWijzerWinkel, drie kolomme
   const inst = L.labelaarRapportInstelling(cfg, {});
   const blok = L.vervolgBlokHtml(inst.vervolg);
   assert.match(blok, /Uw volgende stap: de WoonWijzerWinkel/);
-  assert.match(blok, /href="https:\/\/www\.woonwijzerwinkel\.nl\/contact"[^>]*>Neem contact op met de WoonWijzerWinkel<\/a>/);
+  // De knop opent het e-mailprogramma met het adres van de WoonWijzerWinkel (Dennis, 29-12 15:14).
+  assert.match(blok, /href="mailto:info@woonwijzerwinkel\.nl\?subject=[^"]+"[^>]*>Neem contact op met de WoonWijzerWinkel<\/a>/);
   assert.match(blok, /href="tel:0107470147"/);
-  assert.match(blok, /mailto:info@woonwijzerwinkel\.nl/);
+  // Alleen knop, telefoon en e-mail: geen website en geen adres.
+  assert.doesNotMatch(blok, /woonwijzerwinkel\.nl\/contact/);
+  assert.doesNotMatch(blok, /Straat 8/);
+  // Zonder vinkje geen zin over delen; met vinkje wel, en dat de klant zelf contact kan opnemen.
+  assert.doesNotMatch(blok, /met uw toestemming gedeeld/);
+  const met = L.vervolgBlokHtml(inst.vervolg, { gedeeld: true });
+  assert.match(met, /met uw toestemming gedeeld met de WoonWijzerWinkel\. De WoonWijzerWinkel kan daarom contact met u opnemen/);
+  assert.match(met, /ook zelf direct contact opnemen/);
   const pdf = L.labelaarPdfHtml({ adres: "A", rapportHtml: '<div class="mid-report"><div class="mid-kaarten"></div></div>', vervolg: inst.vervolg });
   assert.match(pdf, /DM\+Sans/, "het lettertype van het scherm");
   assert.match(pdf, /\.mid-kaarten\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)!important\}/, "drie kolommen");
