@@ -109,6 +109,20 @@ test("wat van buiten moet blijven werken, blijft werken", async (t) => {
   assert.notEqual((await s.haal("/api/full/order/bestaatniet")).status, 401);
 });
 
+test("de uploads van een .epa of label staan achter de poort, de overdracht met sleutel niet", async (t) => {
+  // Tot 29 december 2026 stond heel /api/epa/ en /api/label-pdf/ open, dus ook de
+  // uploads zonder sleutel. Een bezoeker zonder login kon zo nog een bestand laten
+  // verwerken op een tenant die "alleen met een inlog" hoort te werken.
+  const s = await tenant(t, { toegang: true });
+  for (const pad of ["/api/epa/ingest", "/api/label-pdf/ingest", "/api/epa/feedback"]) {
+    const res = await s.haal(pad, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    assert.equal(res.status, 401, `${pad} hoort achter de login`);
+  }
+  // De overdracht heeft een eigen sleutel: die route weigert zelf, niet de poort.
+  const overdracht = await s.haal("/api/epa/overdracht", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  assert.notEqual((await overdracht.json()).code, "toegang_vereist");
+});
+
 test("na inloggen gaat de poort open", async (t) => {
   const s = await tenant(t, { toegang: true });
   const inlog = await s.haal("/api/internal/login", {
