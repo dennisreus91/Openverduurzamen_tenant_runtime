@@ -49,7 +49,7 @@ import { legPostcodeVast, leesPostcodes, postcodeOverzicht, alsCsv, normaliseerP
 import { telGebeurtenis, leesTelling, maandOverzicht, maandOverzichtCsv, maakDoneWaarnemer } from "./lib/maandtelling.js";
 import { rapportVragenAan, rapportVragen, rapportVragenBronnen, opvolging, contactToestemming, toestemmingStand, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen, gesprekInDienstAan } from "./lib/rapport_wensen.js";
 import { uniformeLeadTitel } from "./lib/lead_titel.js";
-import { labelaarRapportInstelling, labelaarRapportPubliek, leesLabelaarAanvraag, bouwLabelaarKlantMail, bouwLabelaarDeelMail, verstuurLabelaarMail, vervolgBlokHtml } from "./lib/labelaar_rapport.js";
+import { labelaarRapportInstelling, labelaarRapportPubliek, leesLabelaarAanvraag, bouwLabelaarKlantMail, bouwLabelaarDeelMail, verstuurLabelaarMail, labelaarPdfHtml } from "./lib/labelaar_rapport.js";
 import {
   getCurrentMonthUsage,
   incrementInternalQuota,
@@ -5137,7 +5137,7 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
       }
       const adres = formatAddress(ctxIn.address) || "";
       // Onderaan het rapport voor de klant de vervolgstap met de WoonWijzerWinkel (29-12-2026).
-      const los = losRapportHtml({ adres, rapportHtml: rawHtml + vervolgBlokHtml(instelling.vervolg), tenantNaam: config?.brand?.name });
+      const los = labelaarPdfHtml({ adres, rapportHtml: rawHtml, vervolg: instelling.vervolg });
       let pdf;
       try {
         pdf = await htmlToPdfBuffer(los);

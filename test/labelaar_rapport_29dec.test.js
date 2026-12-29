@@ -126,8 +126,12 @@ test("vervolgblok: knop en contactgegevens van de WoonWijzerWinkel, drie kolomme
   assert.match(blok, /href="https:\/\/www\.woonwijzerwinkel\.nl\/contact"[^>]*>Neem contact op met de WoonWijzerWinkel<\/a>/);
   assert.match(blok, /href="tel:0107470147"/);
   assert.match(blok, /mailto:info@woonwijzerwinkel\.nl/);
-  assert.match(blok, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)!important/);
-  assert.match(blok, /#pdfRapport \.mid-footer,#pdfRapport \.mid-footer \+ div\{display:none!important\}/);
+  const pdf = L.labelaarPdfHtml({ adres: "A", rapportHtml: '<div class="mid-report"><div class="mid-kaarten"></div></div>', vervolg: inst.vervolg });
+  assert.match(pdf, /DM\+Sans/, "het lettertype van het scherm");
+  assert.match(pdf, /\.mid-kaarten\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)!important\}/, "drie kolommen");
+  assert.match(pdf, /\.mid-kaarten\{break-after:page/, "scenario's op pagina 1");
+  assert.match(pdf, /#pdfRapport \.mid-footer,#pdfRapport \.mid-footer \+ div,/, "geen bestelvoet");
+  assert.ok(pdf.indexOf("mid-kaarten") < pdf.lastIndexOf("Uw volgende stap"), "vervolgblok onder het rapport");
   const mail = L.bouwLabelaarKlantMail({ config: cfg, bedrijfsnaam: "L", labelaarEmail: "l@l.nl", klantEmail: "k@k.nl", adres: "", pdfBuffer: Buffer.from("x"), filename: "r.pdf", vervolg: inst.vervolg });
   assert.match(mail.html, /Aan de slag met de vervolgstappen\?/);
 });
