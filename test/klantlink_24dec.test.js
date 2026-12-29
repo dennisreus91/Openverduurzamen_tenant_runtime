@@ -53,7 +53,7 @@ test("GASTLOGINS: veld 5 is kantoor, veld 6 naam (optioneel); oude regels blijve
   assert.equal(accounts[2].naam, "");
   const t = klantTeksten({ adviseur: accounts[2] });
   assert.match(t.balk, /^Uw hypotheekadviseur van Kantoor Y heeft u exclusief toegang/);
-  assert.match(t.akkoord, /gedeeld met uw hypotheekadviseur van Kantoor Y en de WoonWijzerWinkel/);
+  assert.match(t.akkoord, /gedeeld met uw hypotheekadviseur van Kantoor Y voor uw financieringsadvies en met de WoonWijzerWinkel/);
 });
 
 test("telefoonnummer voor WhatsApp: Nederlands nummer krijgt landcode", () => {
@@ -70,7 +70,10 @@ test("de teksten noemen de adviseur, de opvolgpartij, de financiering en de volg
   assert.match(t.balk, /Uw hypotheekadviseur Jan Jansen \(Hypotheekkantoor X\) heeft u exclusief toegang/);
   assert.match(t.balk, /verzoek van uw adviseur/);
   assert.match(t.balk, /financiering/);
-  assert.match(t.akkoord, /gedeeld met uw hypotheekadviseur Jan Jansen \(Hypotheekkantoor X\) en de WoonWijzerWinkel/);
+  // Drie partijen met elk hun doel (Dennis 29-12-2026).
+  assert.match(t.akkoord, /U ontvangt uw rapport zelf per e-mail/);
+  assert.match(t.akkoord, /gedeeld met uw hypotheekadviseur Jan Jansen \(Hypotheekkantoor X\) voor uw financieringsadvies en met de WoonWijzerWinkel voor offertes en een eventuele opvolging/);
+  assert.match(t.gedeeld, /voor uw financieringsadvies en met de WoonWijzerWinkel voor offertes en een eventuele opvolging/);
   assert.match(t.akkoord, /nergens aan vast/);
   assert.match(t.akkoord, /akkoord/);
   assert.match(t.volgendeStap, /neemt contact met u op om de financieringsmogelijkheden/);
@@ -131,7 +134,7 @@ test("bevestiging aan de klant: adviseur en WoonWijzerWinkel in BCC, met de volg
   assert.equal(m.cc, undefined, "de klant ziet de andere adressen niet");
   assert.equal(m.reply_to, "jan@kantoor.nl");
   assert.match(m.subject, /Offerteaanvraag – Straat 7, 1234AB Plaats \(D-ABC123\)/);
-  assert.match(m.html, /gedeeld met uw hypotheekadviseur Jan Jansen \(Hypotheekkantoor X\) en de WoonWijzerWinkel/);
+  assert.match(m.html, /gedeeld met uw hypotheekadviseur Jan Jansen \(Hypotheekkantoor X\) voor uw financieringsadvies en met de WoonWijzerWinkel voor offertes en een eventuele opvolging/);
   assert.match(m.html, /neemt contact met u op om de financieringsmogelijkheden/);
   assert.equal(m.attachments.length, 1);
 });
@@ -268,7 +271,7 @@ test("adviseur maakt een WhatsApp-link; de klant opent hem zonder inlog", async 
   assert.match(ki.klantlink.balk, /exclusief toegang/);
   assert.match(ki.klantlink.volgendeStap, /financieringsmogelijkheden/);
   assert.equal(ki.contactToestemming.stand, "verklaring", "versturen is akkoord, met de tekst erbij");
-  assert.match(ki.contactToestemming.verklaring, /uw hypotheekadviseur Jan Jansen \(Hypotheekkantoor X\) en de WoonWijzerWinkel/);
+  assert.match(ki.contactToestemming.verklaring, /uw hypotheekadviseur Jan Jansen \(Hypotheekkantoor X\) voor uw financieringsadvies en met de WoonWijzerWinkel voor offertes/);
   assert.equal(ki.rapportMailen, true, "rapport mailen in plaats van downloaden");
   assert.equal(typeof ki.rapportVragen, "object");
   assert.equal(ki.rapportVragen.bronnen, undefined, "vragen bij alle vier de knoppen");
