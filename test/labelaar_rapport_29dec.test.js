@@ -141,3 +141,10 @@ test("vervolgblok: geen http-link en niets zonder instelling", () => {
   const inst = L.labelaarRapportInstelling({ features: { labelaarRapport: { vervolg: { partij: "X", url: "javascript:alert(1)" } } } }, {});
   assert.equal(inst.vervolg, null, "zonder geldig contact geen blok");
 });
+
+test("de slotzin noemt in de pdf de WoonWijzerWinkel als expert, niet de tenant", () => {
+  const html = '<div class="mid-report"><div class="mid-afsluiting" style="x"><strong>Dit advies is een inschatting.</strong> Bespreek het daarom vrijblijvend met een expert van Softbee; samen bepaalt u ...</div></div>';
+  const pdf = L.labelaarPdfHtml({ adres: "", rapportHtml: html, vervolg: { partij: "de WoonWijzerWinkel", telefoon: "1" } });
+  assert.match(pdf, /met een expert van de WoonWijzerWinkel; samen bepaalt u/);
+  assert.doesNotMatch(pdf, /expert van Softbee/);
+});
