@@ -117,3 +117,23 @@ test("route: de honeypot krijgt ok zonder dat er iets gebeurt", async (t) => {
   const r = await s.post({ website: "spam" });
   assert.equal(r.status, 200);
 });
+
+test("vervolgblok: knop en contactgegevens van de WoonWijzerWinkel, drie kolommen, geen bestelvoet", () => {
+  const cfg = { ...CONFIG, features: { labelaarRapport: { delenMet: WWW, vervolg: { partij: "de WoonWijzerWinkel", telefoon: "(010) 747 01 47", email: "info@woonwijzerwinkel.nl", url: "https://www.woonwijzerwinkel.nl/contact", adres: "Straat 8, 1234 AB Plaats" } } } };
+  const inst = L.labelaarRapportInstelling(cfg, {});
+  const blok = L.vervolgBlokHtml(inst.vervolg);
+  assert.match(blok, /Uw volgende stap: de WoonWijzerWinkel/);
+  assert.match(blok, /href="https:\/\/www\.woonwijzerwinkel\.nl\/contact"[^>]*>Neem contact op met de WoonWijzerWinkel<\/a>/);
+  assert.match(blok, /href="tel:0107470147"/);
+  assert.match(blok, /mailto:info@woonwijzerwinkel\.nl/);
+  assert.match(blok, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)!important/);
+  assert.match(blok, /#pdfRapport \.mid-footer,#pdfRapport \.mid-footer \+ div\{display:none!important\}/);
+  const mail = L.bouwLabelaarKlantMail({ config: cfg, bedrijfsnaam: "L", labelaarEmail: "l@l.nl", klantEmail: "k@k.nl", adres: "", pdfBuffer: Buffer.from("x"), filename: "r.pdf", vervolg: inst.vervolg });
+  assert.match(mail.html, /Aan de slag met de vervolgstappen\?/);
+});
+
+test("vervolgblok: geen http-link en niets zonder instelling", () => {
+  assert.equal(L.vervolgBlokHtml(null), "");
+  const inst = L.labelaarRapportInstelling({ features: { labelaarRapport: { vervolg: { partij: "X", url: "javascript:alert(1)" } } } }, {});
+  assert.equal(inst.vervolg, null, "zonder geldig contact geen blok");
+});
