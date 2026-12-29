@@ -5137,7 +5137,7 @@ html, body { margin: 0; padding: 0; background: ${pageBg}; }
       }
       const adres = formatAddress(ctxIn.address) || "";
       // Onderaan het rapport voor de klant de vervolgstap met de WoonWijzerWinkel (29-12-2026).
-      const los = labelaarPdfHtml({ adres, rapportHtml: rawHtml, vervolg: instelling.vervolg });
+      const los = labelaarPdfHtml({ adres, rapportHtml: rawHtml, vervolg: instelling.vervolg, gedeeld: waarden.delen && instelling.delenMet.email.length > 0 });
       let pdf;
       try {
         pdf = await htmlToPdfBuffer(los);
