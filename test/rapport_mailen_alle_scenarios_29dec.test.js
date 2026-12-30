@@ -25,3 +25,20 @@ test("'Alle scenario's' komt zo in de leadmail als voorkeursscenario", () => {
   const w = leesRapportWensen({ offertes: "ja", scenario: ALLE_SCENARIOS });
   assert.deepEqual(wensenRijen(w).find((r) => r[0] === "Voorkeursscenario"), ["Voorkeursscenario", "Alle scenario's"]);
 });
+
+// Dennis 30-12-2026: met "Alle scenario's" gaat de pdf mee zoals bij Softbee, drie kaarten naast elkaar.
+const index = fs.readFileSync(new URL("../index.js", import.meta.url), "utf8");
+test("30-12: alle scenario's bij Rapport mailen geeft de pdf met drie kolommen (labelaarPdfHtml)", () => {
+  assert.match(index, /const alleScenariosNaastElkaar = sourcePage === "snel_rapport_download" && wensen\?\.scenario === ALLE_SCENARIOS;/);
+  assert.match(index, /const pdfHtml = alleScenariosNaastElkaar\s*\? labelaarPdfHtml\(\{ adres: addr, rapportHtml: rawHtml \}\)/);
+  assert.match(index, /pdfMetHerhaling\(pdfHtml\) : await htmlToPdfBuffer\(pdfHtml\)/);
+});
+
+test("30-12: het omhulsel zet de kaarten in drie kolommen en laat het labelaarsblok weg zonder vervolg", async () => {
+  const { labelaarPdfHtml } = await import("../lib/labelaar_rapport.js");
+  const k = '<article class="mid-kaart"></article>';
+  const html = labelaarPdfHtml({ adres: "Straat 1", rapportHtml: `<div class="mid-report"><div class="mid-kaarten">${k}${k}${k}</div></div>` });
+  assert.match(html, /\.mid-kaarten\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)!important\}/);
+  assert.match(html, /@page\{size:A4 landscape/);
+  assert.doesNotMatch(html, /WoonWijzerWinkel/);
+});

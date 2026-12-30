@@ -354,7 +354,7 @@ test("PDFBolt één tegelijk: herhaling en dezelfde pdf voor de leadmail (3.59.3
   const index = fs.readFileSync(new URL("../index.js", import.meta.url), "utf8");
   assert.match(index, /async function pdfMetHerhaling\(html, pogingen = 4\)/);
   assert.match(index, /adviesPdf\.set\(order\.id, belofte\);/);
-  assert.match(index, /betaaldAdvies \? await pdfMetHerhaling\(standalone\) : await htmlToPdfBuffer\(standalone\)/);
+  assert.match(index, /betaaldAdvies \? await pdfMetHerhaling\(pdfHtml\) : await htmlToPdfBuffer\(pdfHtml\)/);
 });
 
 test("betaalknop: hover in tenantstijl, geen 'Niet verplicht'-zin (3.59.4)", () => {
