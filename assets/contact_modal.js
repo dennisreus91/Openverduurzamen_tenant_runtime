@@ -1075,6 +1075,16 @@
         scenario: vraagZichtbaar("scenario") ? (vragenBlok.querySelector("[name='wensScenario']")?.value || "") : "",
       };
       if (vraagZichtbaar("rapport")) uit.rapport = gekozen("wensRapport");
+      // WELKE KAART HET GEKOZEN SCENARIO IS (Dennis, 30 december 2026): bij Rapport mailen met
+      // één scenario bevat de pdf alleen die kaart. Het volgnummer komt van de kaart zelf, niet
+      // van de plek in de lijst: die lijst laat dubbele namen weg. Een pagina met eigen
+      // scenarionamen (window.__scenarioKeuzes) geeft geen nummer mee; dan blijft de pdf heel.
+      if (uit.scenario && typeof window.__scenarioKeuzes !== "function") {
+        let kaarten = $$(document, ".mid-report .mid-kaart");
+        if (!kaarten.length) kaarten = $$(document, ".mid-report .mid-mobile-card");
+        const nr = kaarten.findIndex(function (k) { return scenarioTekst(k) === uit.scenario; });
+        if (nr >= 0) uit.scenarioNummer = nr;
+      }
       if (vraagZichtbaar("offerteKeuze")) {
         // Meerdere scenario's mogen (23-12): namen gescheiden door "; " (rapport_wensen kent dat),
         // de maatregelen van alle gekozen scenario's samen, zonder dubbele.

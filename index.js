@@ -47,7 +47,8 @@ import { centraalAan, kiesTeMelden, meldBestelling, meldLead, meldPostcode } fro
 import { rapportprofiel } from "./lib/rapportprofiel.js";
 import { legPostcodeVast, leesPostcodes, postcodeOverzicht, alsCsv, normaliseerPostcode } from "./lib/postcode_log.js";
 import { telGebeurtenis, leesTelling, maandOverzicht, maandOverzichtCsv, maakDoneWaarnemer } from "./lib/maandtelling.js";
-import { rapportVragenAan, rapportVragen, rapportVragenBronnen, opvolging, contactToestemming, toestemmingStand, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen, gesprekInDienstAan } from "./lib/rapport_wensen.js";
+import { alleenScenario, leadPdfHtml } from "./lib/pdf_opmaak.js";
+import { ALLE_SCENARIOS, rapportVragenAan, rapportVragen, rapportVragenBronnen, opvolging, contactToestemming, toestemmingStand, leesRapportWensen, toestemmingUitWensen, toestemmingsTekstUitWensen, gesprekInDienstAan } from "./lib/rapport_wensen.js";
 import { uniformeLeadTitel } from "./lib/lead_titel.js";
 import { labelaarRapportInstelling, labelaarRapportPubliek, leesLabelaarAanvraag, bouwLabelaarKlantMail, bouwLabelaarDeelMail, verstuurLabelaarMail, labelaarPdfHtml } from "./lib/labelaar_rapport.js";
 import {
@@ -4764,54 +4765,34 @@ export function createTenantApp(config) {
           // de paginamarge. Binnenkaarten behouden alles.
           // Kalibratie: volledig rapport op één A4 (echt 6223AX-24
           // rapport via lokale Chromium-print, sep 2026).
-          const pageBgMatch = rawHtml.match(/class="mid-report"[^>]*style="[^"]*background:\s*(#[0-9a-fA-F]{3,8})/);
-          const pageBg = pageBgMatch ? pageBgMatch[1] : "#fafbfc";
-          const standalone = `<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Mid-rapport — ${escapeHtmlSimple(addr || "")}</title>
-<style>
-@page { size: A4; margin: 0; }
-html, body { margin: 0; padding: 0; background: ${pageBg}; }
-.rapport .mid-report .mid-grid { display: grid !important; }
-.rapport .mid-report .mid-mobile-stack { display: none !important; }
-.rapport .mid-report .mid-header { flex-direction: row !important; }
-.rapport .mid-report .mid-label-chip { min-width: 200px !important; display: block !important; }
-/* Rapport vult exact de A4-breedte (794/920 = 0.863): volledige bleed,
-   geen achtergrondstrook naast het rapport (gaf een zichtbare naad
-   met schaduwcascade van de kaarten). Hoogte blijft ruim op één A4. */
-.rapport { width: 920px; zoom: 0.863; }
-.rapport .mid-report > * { max-width: 100% !important; }
-.rapport .mid-report {
-  border-radius: 0 !important;
-  border: 0 !important;
-  padding: 26px 30px !important;
-  box-shadow: none !important;
-  box-sizing: border-box;
-}
-/* Schaduw van de grote sectie-kaarten uit in print: de gradient loopt
-   de paginarand in en mengt daar met de achtergrondkleur (de
-   "overlappende grijze vlakken"). Rand + radius blijven staan. */
-.rapport .mid-report .mid-grid,
-.rapport .mid-report .mid-kerngegevens,
-.rapport .mid-report .mid-footer,
-.rapport .mid-report .mid-label-chip { box-shadow: none !important; }
-/* CTA/bestelblok ("Bestel volledig rapport €30") hoort op de site,
-   niet in de lead-PDF naar de Woonwijzerwinkel. Bron- en disclaimer-
-   regels eronder blijven staan. */
-.rapport .mid-report .mid-footer { display: none !important; }
-.rapport .mid-header, .rapport .mid-grid, .rapport .mid-kerngegevens { break-inside: avoid; }
-.rapport h1, .rapport h2, .rapport h3 { break-after: avoid; }
-</style>
-</head><body><div class="rapport">${rawHtml}</div></body></html>`;
+          const standalone = leadPdfHtml({ adres: addr, rawHtml });
+          // "ALLE SCENARIO'S" BIJ RAPPORT MAILEN: DRIE NAAST ELKAAR (Dennis, 30 december 2026).
+          // Koos de bezoeker in het venster Rapport mailen alle scenario's, dan krijgt hij de pdf
+          // zoals Softbee hem mailt: een kopie van de scenariopagina, de kaarten in drie kolommen
+          // op een liggende A4 (labelaarPdfHtml, zonder het vervolgblok van de labelaar). Het
+          // omhulsel hierboven valt op papierbreedte terug op de gestapelde kaarten. Kiest hij één
+          // scenario, dan blijft het de pdf die het was. De leadmail krijgt hetzelfde bestand.
+          const alleScenariosNaastElkaar = sourcePage === "snel_rapport_download" && wensen?.scenario === ALLE_SCENARIOS;
+          // EÉN GEKOZEN SCENARIO: ALLEEN DIE KAART (30-12, keuze terug te draaien). Vindt
+          // alleenScenario de kaart niet, dan blijft het de pdf met alle scenario's.
+          const gekozenNr = sourcePage === "snel_rapport_download" && !alleScenariosNaastElkaar && Number.isInteger(wensen?.scenarioNummer) ? wensen.scenarioNummer : null;
+          const eenKaart = gekozenNr === null ? null : alleenScenario(rawHtml, gekozenNr);
+          const pdfHtml = alleScenariosNaastElkaar
+            ? labelaarPdfHtml({ adres: addr, rapportHtml: rawHtml })
+            : eenKaart
+            ? labelaarPdfHtml({ adres: addr, rapportHtml: eenKaart, kolommen: 1 })
+            : standalone;
           try {
             // Bij een betaald advies de pdf die de klant al kreeg (mailAdviesNaarKlant).
             const klaar = betaaldAdvies && adviesPdf.has(betaaldAdvies.id)
               ? await adviesPdf.get(betaaldAdvies.id).catch(() => null)
               : null;
-            const pdfBuffer = klaar || (betaaldAdvies ? await pdfMetHerhaling(standalone) : await htmlToPdfBuffer(standalone));
+            const pdfBuffer = klaar || (betaaldAdvies ? await pdfMetHerhaling(pdfHtml) : await htmlToPdfBuffer(pdfHtml));
             attachments.push({ filename: `mid_rapport_${fnameSafe}.pdf`, content: pdfBuffer });
           } catch (e) {
             // eslint-disable-next-line no-console
             console.warn("[lead] kon mid-rapport PDF niet genereren, val terug op HTML-bijlage:", e?.message || e);
-            attachments.push({ filename: `mid_rapport_${fnameSafe}.html`, content: Buffer.from(standalone, "utf8") });
+            attachments.push({ filename: `mid_rapport_${fnameSafe}.html`, content: Buffer.from(pdfHtml, "utf8") });
           }
         }
 
