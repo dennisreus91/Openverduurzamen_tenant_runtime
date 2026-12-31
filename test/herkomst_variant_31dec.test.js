@@ -38,3 +38,34 @@ test("de leadroute geeft de config van de variant aan sendLeadEmail", () => {
   const blok = bron.slice(i, bron.indexOf("});", i));
   assert.match(blok, /config: configVoorVerzoek\(config, req\)/);
 });
+
+// ?bron= per knop (Dennis, 31 december 2026).
+import { schoonBron, herkomstMetBron } from "../lib/herkomst.js";
+import { bouwLeadMail } from "../lib/mail_client.js";
+
+test("de bron wordt opgeschoond: alleen tekst, hooguit 80 tekens", () => {
+  assert.equal(schoonBron("makelaars-hero"), "makelaars-hero");
+  assert.equal(schoonBron("pagina=makelaars&knop=hero"), "pagina=makelaars, knop=hero");
+  assert.equal(schoonBron('<script>alert("x")</script>'), "scriptalertxscript");
+  assert.equal(schoonBron("a".repeat(200)).length, 80);
+  assert.equal(schoonBron(undefined), "");
+});
+
+test("de herkomst krijgt de knop erachter, zonder bron blijft hij gelijk", () => {
+  assert.equal(herkomstMetBron("Website OpenVerduurzamen", "makelaars-hero"), "Website OpenVerduurzamen · makelaars-hero");
+  assert.equal(herkomstMetBron("Website", ""), "Website");
+});
+
+test("de leadmail toont de knop onder Herkomst", () => {
+  const m = bouwLeadMail({ firstName: "A", lastName: "B", email: "a@b.nl", config: CONFIG, to: "p@voorbeeld.nl", bron: "home-hero" });
+  assert.match(m.html, /Website · home-hero/);
+});
+
+test("de tool stuurt de bron mee met elke lead", () => {
+  const cm = readFileSync(new URL("../assets/contact_modal.js", import.meta.url), "utf8");
+  assert.match(cm, /bron: ovBron\(\),/);
+  const rb = readFileSync(new URL("../assets/rapportbetaling.js", import.meta.url), "utf8");
+  assert.match(rb, /bron: \(function/);
+  const idx = readFileSync(new URL("../index.js", import.meta.url), "utf8");
+  assert.match(idx, /bron: body\.bron,/);
+});
