@@ -1008,11 +1008,14 @@ export function createTenantApp(config) {
    * puur de vraag welk invoervak de tenant toont. Een tenant die hem wil, zet
    * `report.epaUpload: true` in zijn eigen config.
    */
-  function epaUploadAan() {
+  function epaUploadAan(req = null) {
     const env = String(process.env.EPA_UPLOAD ?? "").trim().toLowerCase();
     if (["1", "true", "ja", "aan", "on", "yes"].includes(env)) return true;
     if (["0", "false", "nee", "uit", "off", "no"].includes(env)) return false;
-    return rapportprofiel(config).epaUpload === true;
+    // Met de variant op dit adres (lib/varianten.js): de tool voor openverduurzamen.nl toont het
+    // .epa-vak, de gewone WoonWijzerWinkel-tool niet (Dennis, 31-12-2026). Zonder variant is dit
+    // de tenantconfig zelf.
+    return rapportprofiel(req ? configVoorVerzoek(config, req) : config).epaUpload === true;
   }
 
   /**
@@ -2048,7 +2051,7 @@ export function createTenantApp(config) {
       // omgevingsoverride daar niet kan zien. Zo blijft er EEN plek die
       // bepaalt of de upload aan staat.
       labelPdfUpload: labelPdfAan(),
-      epaUpload: epaUploadAan(),
+      epaUpload: epaUploadAan(req),
     }));
     res.type("text/html; charset=utf-8").send(metVerseMarkeringen(html));
   }
