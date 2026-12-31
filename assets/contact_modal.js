@@ -40,6 +40,19 @@
   var BELZIN_VOLLEDIG = "Wij nemen telefonisch contact met u op om het rapport met u door te spreken.";
 
   const ENDPOINT = "/api/lead";
+
+  // ?bron= uit het adres van de tool (embed.js zet hem er vanaf de pagina in). Bewaard in de
+  // sessie, zodat hij er na een herlaadbeurt of een terugkeer van de betaling nog is.
+  function ovBron() {
+    try {
+      const q = new URLSearchParams(location.search).get("bron");
+      if (q) sessionStorage.setItem("ovBron", q);
+      return q || sessionStorage.getItem("ovBron") || "";
+    } catch (_) {
+      return "";
+    }
+  }
+  ovBron();
   const MAX_MESSAGE = 2000;
 
   // TWEE STANDEN NAAST HET GEWONE CONTACTVENSTER (28 oktober 2026, publieke tenant).
@@ -1234,6 +1247,8 @@
         sourcePage: (form.sourcePage?.value || ""),
         // Website of digitale zuil in de winkel (assets/kiosk.js).
         kanaal: (window.OVKiosk && typeof window.OVKiosk.kanaal === "function") ? window.OVKiosk.kanaal() : "website",
+        // De knop op de site waarmee de bezoeker binnenkwam (?bron=, via embed.js; Dennis 31-12-2026).
+        bron: ovBron(),
         // Honeypot — real users should leave this empty. Bots fill all fields.
         website:   (form.website?.value   || ""),
         // Optional report context. Each page populates window.__leadContext

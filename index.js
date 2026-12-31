@@ -1008,11 +1008,14 @@ export function createTenantApp(config) {
    * puur de vraag welk invoervak de tenant toont. Een tenant die hem wil, zet
    * `report.epaUpload: true` in zijn eigen config.
    */
-  function epaUploadAan() {
+  function epaUploadAan(req = null) {
     const env = String(process.env.EPA_UPLOAD ?? "").trim().toLowerCase();
     if (["1", "true", "ja", "aan", "on", "yes"].includes(env)) return true;
     if (["0", "false", "nee", "uit", "off", "no"].includes(env)) return false;
-    return rapportprofiel(config).epaUpload === true;
+    // Met de variant op dit adres (lib/varianten.js): de tool voor openverduurzamen.nl toont het
+    // .epa-vak, de gewone WoonWijzerWinkel-tool niet (Dennis, 31-12-2026). Zonder variant is dit
+    // de tenantconfig zelf.
+    return rapportprofiel(req ? configVoorVerzoek(config, req) : config).epaUpload === true;
   }
 
   /**
@@ -2048,7 +2051,7 @@ export function createTenantApp(config) {
       // omgevingsoverride daar niet kan zien. Zo blijft er EEN plek die
       // bepaalt of de upload aan staat.
       labelPdfUpload: labelPdfAan(),
-      epaUpload: epaUploadAan(),
+      epaUpload: epaUploadAan(req),
     }));
     res.type("text/html; charset=utf-8").send(metVerseMarkeringen(html));
   }
@@ -2998,6 +3001,9 @@ export function createTenantApp(config) {
     id: config.id,
     // Alleen op het adres van een variant; op het gewone adres staan deze velden er niet.
     ...(vcfg !== config ? { variant: vcfg.variant, betaalVoorAdvies: betaling || false, betaalVoorRapport: rapportBetaling || false } : {}),
+    // Staan de betalingen in Mollie-testmodus, dan zegt het betaalvenster dat erbij: niemand mag
+    // denken dat hij echt betaalt (Dennis, 31-12-2026: testmodus blijft voorlopig aan).
+    ...(vcfg !== config && rapportBetaling && String(process.env.MOLLIE_TESTMODE || "").trim() === "1" ? { betaalTestmodus: true } : {}),
     // Moet de pagina de gegevenspoort tonen? Twee dingen bij elkaar: staat hij aan voor
     // deze tenant, en is de bezoeker geen ingelogde adviseur. Die tweede voorwaarde hoort
     // hier en niet in de pagina: het antwoord hangt aan een HttpOnly-cookie, die de pagina
@@ -4250,6 +4256,16 @@ export function createTenantApp(config) {
       const vcfg = configVoorVerzoek(config, req);
       const betaling = vcfg !== config ? betaalVoorRapport(vcfg) : null;
       if (!betaling) return res.status(404).json({ error: "Niet beschikbaar op deze pagina." });
+      // IN TESTMODUS IS EEN BETALING GRATIS, HET RAPPORT NIET (Dennis, 31-12-2026). Met een test-iDEAL
+      // krijgt een bezoeker dan een volledig rapport zonder te betalen, en dat kost ons data en het
+      // taalmodel. Het dagplafond van de tenant begrenst dat: elke testbetaling telt als een rapport.
+      const testmodus = String(process.env.MOLLIE_TESTMODE || "").trim() === "1";
+      if (testmodus) {
+        const plafond = dagplafond();
+        if (plafond > 0 && getDagGebruik(dataDir) >= plafond) {
+          return res.status(429).json({ error: `Er zijn vandaag al ${plafond} rapporten aangevraagd. Probeer het morgen opnieuw.`, code: "dagplafond_bereikt", dagplafond: plafond });
+        }
+      }
       const b = req.body || {};
       const email = String(b.email || "").trim().slice(0, 200);
       const telefoon = String(b.telefoon || "").trim().slice(0, 40);
@@ -4285,7 +4301,9 @@ export function createTenantApp(config) {
         },
       });
       postcodeVastleggen(address.postalcode, "volledig_aangevraagd");
-      return res.json({ id: payload.order_id, token, checkout_url: payload.checkout_url });
+      // Telt mee voor het dagplafond hierboven (alleen in testmodus; echt betaald remt het geld).
+      if (testmodus) verhoogDagteller(dataDir);
+      return res.json({ id: payload.order_id, token, checkout_url: payload.checkout_url, ...(testmodus ? { testmodus: true } : {}) });
     } catch (e) {
       console.warn("[rapportbetaling] aanmaken mislukt:", e?.message || e);
       return res.status(500).json({ error: "De betaling kon niet worden gestart. Probeer het opnieuw." });
@@ -4949,7 +4967,13 @@ export function createTenantApp(config) {
         message,
         sourcePage,
         kanaal,
-        config,
+        // Met de afwijkingen van de variant op dit adres (lib/varianten.js), zodat een variant een
+        // eigen herkomst en afzendernaam in de leadmail kan geven. Zo zie je aan de lead op welke site
+        // de bezoeker zat, nodig om de proef op openverduurzamen.nl apart te meten (Dennis, 31-12-2026).
+        // Op het gewone adres is dit de tenantconfig zelf, dus daar verandert niets.
+        config: configVoorVerzoek(config, req),
+        // De knop op de site waarmee de bezoeker binnenkwam (?bron=, lib/herkomst.js); opgeschoond in de mail.
+        bron: body.bron,
         reportContext,
         attachments,
         wensen,

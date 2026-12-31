@@ -284,6 +284,11 @@
       vn.blok, em.blok, tel.blok, vw.blok, ct.blok, fout, knop, terug,
       el("p", { style: "margin:10px 0 0;font-size:12px;color:#64748b;text-align:center;" }, ["Veilig betalen via Mollie (iDEAL, Bancontact, creditcard)."]),
     ]);
+    // Testmodus (Dennis 31-12-2026): zeg het voor iemand op betalen klikt, zodat niemand denkt echt te betalen.
+    if (t.betaalTestmodus) {
+      form.insertBefore(el("p", { "class": "ovBetaalTest", style: "margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#fef3c7;border:1px solid #fcd34d;color:#78350f;font-size:14px;" },
+        ["Proefversie: de betaling is een testbetaling. Er wordt niets afgeschreven."]), knop);
+    }
     kaart.appendChild(form);
     terug.addEventListener("click", sluit);
 
@@ -402,6 +407,8 @@
         email: k.email,
         phone: k.telefoon || "",
         sourcePage: "volledig_rapport",
+        // De knop op de site (?bron=), bewaard door contact_modal.js in de sessie.
+        bron: (function () { try { return new URLSearchParams(location.search).get("bron") || sessionStorage.getItem("ovBron") || ""; } catch (_) { return ""; } })(),
         akkoord: ref.contact === true,
         wensen: { expertGesprek: ref.contact === true ? "ja" : "nee", offertes: "nee" },
         context: ctx,

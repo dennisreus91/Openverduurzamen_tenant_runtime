@@ -221,3 +221,40 @@ test("rapportbetaling.js: bij stand verklaring geen vinkje maar de zin, versture
   assert.match(js, /\{ cb: \{ checked: true \}, blok: el\("p", \{ "class": "contactModal__verklaring"/);
   assert.match(js, /: vinkje\("contact_gewenst"/);
 });
+
+// Testmodus (Dennis 31-12-2026: "de mollie testmodus mag aan blijven staan"). Een testbetaling
+// is gratis, het rapport niet: het dagplafond telt elke testbetaling, en de bezoeker ziet het.
+test("testmodus: de variant meldt het, elke testbetaling telt voor het dagplafond", async (t) => {
+  const s = await opzet(t);
+  process.env.MOLLIE_TESTMODE = "1";
+  process.env.MOLLIE_API_KEY_TEST = "test_y";
+  process.env.INTERN_DAGPLAFOND = "1";
+  const v = await (await s.haal(`${s.variant}/api/tenant`)).json();
+  assert.equal(v.betaalTestmodus, true);
+  const g = await (await s.haal(`${s.gewoon}/api/tenant`)).json();
+  assert.equal(g.betaalTestmodus, undefined, "het gewone adres heeft geen betaling");
+  const eerste = await s.post(s.variant, "/api/full/betaling", AANVRAAG);
+  assert.equal(eerste.status, 200);
+  assert.equal((await eerste.json()).testmodus, true);
+  const tweede = await s.post(s.variant, "/api/full/betaling", AANVRAAG);
+  assert.equal(tweede.status, 429);
+  assert.equal((await tweede.json()).code, "dagplafond_bereikt");
+  assert.equal(Object.keys(s.mollie.betalingen).length, 1, "na het plafond geen nieuwe betaling");
+});
+
+test("zonder testmodus geen melding en geen plafond op de betaling", async (t) => {
+  const s = await opzet(t);
+  delete process.env.MOLLIE_TESTMODE;
+  process.env.INTERN_DAGPLAFOND = "1";
+  const v = await (await s.haal(`${s.variant}/api/tenant`)).json();
+  assert.equal(v.betaalTestmodus, undefined);
+  assert.equal((await s.post(s.variant, "/api/full/betaling", AANVRAAG)).status, 200);
+  assert.equal((await s.post(s.variant, "/api/full/betaling", AANVRAAG)).status, 200, "echt geld remt zelf");
+});
+
+test("rapportbetaling.js: in testmodus staat de testmelding boven de betaalknop", () => {
+  const js = fs.readFileSync(new URL("../assets/rapportbetaling.js", import.meta.url), "utf8");
+  assert.match(js, /if \(t\.betaalTestmodus\)/);
+  assert.match(js, /testbetaling\. Er wordt niets afgeschreven/);
+  assert.match(js, /form\.insertBefore\([\s\S]*?, knop\)/);
+});
