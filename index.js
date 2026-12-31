@@ -4949,7 +4949,11 @@ export function createTenantApp(config) {
         message,
         sourcePage,
         kanaal,
-        config,
+        // Met de afwijkingen van de variant op dit adres (lib/varianten.js), zodat een variant een
+        // eigen herkomst en afzendernaam in de leadmail kan geven. Zo zie je aan de lead op welke site
+        // de bezoeker zat, nodig om de proef op openverduurzamen.nl apart te meten (Dennis, 31-12-2026).
+        // Op het gewone adres is dit de tenantconfig zelf, dus daar verandert niets.
+        config: configVoorVerzoek(config, req),
         reportContext,
         attachments,
         wensen,
